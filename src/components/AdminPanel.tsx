@@ -5049,7 +5049,7 @@ export default function AdminPanel({ onClose, publicThemeConfig, onThemeConfigCh
               <div className="space-y-6">
                 <div>
                   <h3 className="text-lg font-bold text-white uppercase font-sans">BTS discography</h3>
-                  <p className="text-xs text-slate-400 font-sans mt-0.5">Every BTS Korean release, 2013–2026 and beyond — edit, add or remove releases shown on the Discography tab.</p>
+                  <p className="text-xs text-slate-400 font-sans mt-0.5">Every BTS Korean release, 2013–2026 and beyond — edit, add or remove releases shown on the Discography and Music tabs. A new release (with its Spotify link and tracklist) appears on the Music tab automatically after publish.</p>
                 </div>
 
                 <div className="p-4 border border-purple-500/10 rounded-xl bg-purple-950/5 space-y-3 font-sans">
@@ -5066,7 +5066,8 @@ export default function AdminPanel({ onClose, publicThemeConfig, onThemeConfigCh
                           era: 'ARIRANG',
                           coverUrl: '',
                           spotifyUrl: '',
-                          discColor: ''
+                          discColor: '',
+                          tracks: []
                         };
                         const arr = [...(draftConfig.discography || []), newEntry];
                         updateDraft('discography', null, arr);
@@ -5204,6 +5205,26 @@ export default function AdminPanel({ onClose, publicThemeConfig, onThemeConfigCh
                               }}
                               className="w-full px-2.5 py-1.5 bg-[#0b0515] border border-purple-500/10 rounded text-stone-200"
                               placeholder="e.g. https://open.spotify.com/album/..."
+                            />
+                          </div>
+
+                          {/* Batch 211 — the album's tracklist
+                              (titles only, no lyrics). Shown on the
+                              Music tab; one track per line. Empty =
+                              the Music tab falls back to the verified
+                              Spotify tracklist for seeded releases. */}
+                          <div className="space-y-1 md:col-span-3">
+                            <label className="text-[10px] text-purple-300 font-mono">Tracks — one per line, in album order (shown on the Music tab)</label>
+                            <textarea
+                              rows={4}
+                              value={(entry.tracks || []).join('\n')}
+                              onChange={(e) => {
+                                const arr = [...draftConfig.discography];
+                                arr[idx] = { ...arr[idx], tracks: e.target.value.split('\n').map((t) => t.trim()).filter(Boolean) };
+                                updateDraft('discography', null, arr);
+                              }}
+                              className="w-full px-2.5 py-1.5 bg-[#0b0515] border border-purple-500/10 rounded text-stone-200"
+                              placeholder={'e.g.\nIntro: 2 Cool 4 Skool\nNo More Dream\nLike'}
                             />
                           </div>
 

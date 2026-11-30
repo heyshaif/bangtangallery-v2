@@ -1,16 +1,15 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { 
-  Play, Music, Plus, Search, Heart, Sparkles, Disc, 
-  AlertCircle, Trash2, X, Clipboard, ExternalLink, Calendar, User,
-  Star, Pin, Pause, RotateCcw, RotateCw, Volume2, VolumeX, SkipBack, SkipForward,
-  ChevronDown, ChevronUp, UploadCloud, CheckCircle2,
-  Mic, Radio, Music2, Wand2, RefreshCw, Send, Clock, FileText, Shuffle,
-  SlidersHorizontal
+import {
+  Play, Music, Plus, Search, Heart, Disc,
+  AlertCircle, X, ExternalLink, Calendar, User,
+  ChevronDown, CheckCircle2, Clock, Send,
+  SlidersHorizontal, ListMusic
 } from 'lucide-react';
 import { useBackend } from '../context/BackendContext';
-import { useAudioPlayer, QueueItem } from '../context/AudioPlayerContext';
-import { Album } from '../types';
+import { DiscographyEntry } from '../types';
+import { DISCOGRAPHY_ENTRIES } from '../data/discography';
+import { ALBUM_TRACKLISTS } from '../data/albumTracklists';
 import { getYoutubeVideoId, getYoutubeEmbedUrl } from './youtubeUtils';
 import CountrySelect from './CountrySelect';
 import { getSavedCountry, saveCountry, pinCountry } from '../utils/armyMap';
@@ -18,26 +17,17 @@ import { ensureProfile, profileName, profileHandle } from '../utils/profile';
 import { isLoggedIn, openAuthModal } from '../utils/userAuth';
 import StreamingGoals from './StreamingGoals';
 
-// Batch 165 — mini vinyl discs on the track rows (owner: "music
-// section e same vabe erkm ghurbe" — the same spinning-disc idea as
-// the Discography jewel cases, Batch 164). The disc ring is tinted
-// by the track's album; unknown albums fall back to purple.
-const ALBUM_DISC_COLORS: Record<string, { base: string; light: string }> = {
-  'ARIRANG': { base: '#be123c', light: '#fb7185' },
-  'WINGS': { base: '#7c3aed', light: '#a78bfa' },
-  'You Never Walk Alone': { base: '#7c3aed', light: '#a78bfa' },
-  'Love Yourself: Her': { base: '#db2777', light: '#f472b6' },
-  'Love Yourself: Tear': { base: '#db2777', light: '#f472b6' },
-  'Love Yourself: Answer': { base: '#db2777', light: '#f472b6' },
-  'Map of the Soul: Persona': { base: '#4f46e5', light: '#818cf8' },
-  'Map of the Soul: 7': { base: '#4f46e5', light: '#818cf8' },
-  'BE': { base: '#d97706', light: '#fbbf24' },
-  'Proof': { base: '#d97706', light: '#fbbf24' },
-  'Dynamite': { base: '#059669', light: '#34d399' },
-  'Butter': { base: '#059669', light: '#34d399' },
-  'Take Two': { base: '#059669', light: '#34d399' },
-};
-const DEFAULT_MUSIC_DISC = { base: '#9333ea', light: '#c084fc' };
+// Batch 211 — Music is now a year-by-year album browser powered by
+// Spotify embeds (owner 2026-11-30, AdSense goal): every BTS Korean
+// release 2013–2026, year nav, each album card with its verified
+// tracklist + a lazy-loaded Spotify album embed. NO self-hosted
+// audio is played anywhere on this page anymore and NO lyrics are
+// shown (lyrics are copyrighted text) — the GlobalMiniPlayer audio
+// queue is no longer fed from Music at all. The album data is the
+// SAME discography list the Discography tab / Admin Panel uses
+// (config `discography`, seeded from src/data/discography.ts), so
+// a future album the owner adds in the Admin Panel Discography CMS
+// appears here automatically with its year.
 
 // Helper to parse any Spotify track, album, playlist, artist URL or iframe embed code
 export const parseSpotifyInput = (input: string | undefined): { type: string; id: string; embedUrl: string; canonicalUrl: string } | null => {
@@ -76,40 +66,62 @@ export const getEmbeddedPlayerUrl = (url: string | undefined): string | null => 
   return parsed ? parsed.embedUrl : null;
 };
 
-interface Track {
+// Batch 211 — an album with its tracklist resolved. Entries seeded
+// from code take their list from ALBUM_TRACKLISTS (verified from
+// each album's Spotify embed page); an admin-added release carries
+// its own `tracks` field from the Admin Panel.
+export interface MusicAlbum extends DiscographyEntry {
+  tracks: string[];
+  spotifyEmbedUrl: string | null;
+  spotifyCanonicalUrl: string | null;
+}
+
+function resolveAlbums(entries: DiscographyEntry[]): MusicAlbum[] {
+  return entries.map((e) => {
+    const parsed = parseSpotifyInput(e.spotifyUrl);
+    return {
+      ...e,
+      tracks: (e.tracks && e.tracks.length > 0) ? e.tracks : (ALBUM_TRACKLISTS[e.id] || []),
+      spotifyEmbedUrl: parsed ? parsed.embedUrl : null,
+      spotifyCanonicalUrl: parsed ? parsed.canonicalUrl : null,
+    };
+  });
+}
+
+function formatReleaseDate(iso: string): string {
+  if (!iso) return '';
+  const d = new Date(`${iso}T00:00:00`);
+  if (isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+// Community pick: an admin-approved visitor submission. Only
+// Spotify / YouTube sources are ever shown — a legacy submission
+// whose only source is a self-hosted audio file is skipped.
+interface CommunityPick {
   id: string;
   title: string;
   artist: string;
-  album?: string;
   coverUrl: string;
-  audioUrl?: string;
-  duration?: string;
   spotifyUrl: string;
-  spotifyEmbed?: string;
-  youtubeUrl?: string;
-  externalUrl?: string;
-  published?: boolean;
-  lyrics?: string;
-  lyricsKo?: string;
-  lyricsEn?: string;
-  description?: string;
-  genre?: string; // Holds the Era year (e.g. 2020)
-  tags?: string[] | string;
-  releaseDate?: string;
-  submittedBy?: string;
-  submittedAt?: string;
-  displayName?: string;
-  isSpotlight?: boolean;
-  isPinned?: boolean;
+  spotifyEmbed: string;
+  youtubeUrl: string;
+  genre: string;
+  submittedBy: string;
+  displayName: string;
+  description: string;
 }
 
 const TIMELINE_YEARS = [
   'All Eras', '2013', '2014', '2015', '2016', '2017', '2018', '2019', '2020', '2021', '2022', '2023', '2024', '2025', '2026'
 ];
 
+// Years shown in the year nav: every year from the debut to now.
+const YEAR_NAV_START = 2013;
+const YEAR_NAV_END = 2026;
+
 export default function MusicSection({ config: passedConfig }: { config?: any }) {
   const { currentUser, registerUser } = useBackend();
-  const isAdmin = !!localStorage.getItem('bts_admin_token');
 
   // Inline sign-in or name chosen if missing session
   const [registerUsername, setRegisterUsername] = useState('');
@@ -117,7 +129,9 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
   const [registerError, setRegisterError] = useState('');
   const [registerSuccess, setRegisterSuccess] = useState('');
 
-  // Local storage persisted favorites list
+  // Local storage persisted favorites list (album ids, Batch 211 —
+  // the same key the old track favorites used; old track ids in
+  // there simply never match an album and are ignored).
   const [favorites, setFavorites] = useState<string[]>(() => {
     try {
       const stored = localStorage.getItem('bts_music_favorites');
@@ -127,30 +141,35 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
     }
   });
 
-  // Get variables from global audio player
-  const { currentTrack, setWholeQueue, isPlaying, togglePlay, setSpotifyPanelActive, openLyrics } = useAudioPlayer();
-
-  // Track currently selected mapped directly from the global bottom player
-  const activePlaybackId = currentTrack?.id || null;
-
-  // Raw tracks fetched from server database
-  const [digitalTracks, setDigitalTracks] = useState<Track[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Batch 211 — year browser state. Default = the newest year that
+  // has a release (2026, ARIRANG).
+  const [selectedYear, setSelectedYear] = useState<number | 'All'>(() => {
+    let latest = YEAR_NAV_START;
+    for (const e of DISCOGRAPHY_ENTRIES) {
+      const y = parseInt((e.releaseDate || '').slice(0, 4), 10);
+      if (!isNaN(y) && y > latest) latest = y;
+    }
+    return latest;
+  });
+  const [expandedAlbumId, setExpandedAlbumId] = useState<string | null>(null);
+  const [expandedTracks, setExpandedTracks] = useState<Record<string, boolean>>({});
 
   // Filters state
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedEra, setSelectedEra] = useState('All Eras');
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false); // Batch 104
   // Batch 195 — mobile: the search/filter panel starts hidden behind
   // a drop-down toggle (owner 2026-11-23); desktop ignores this.
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  // Submit Modal state
+  // Community picks (approved submissions with a Spotify/YouTube source)
+  const [communityPicks, setCommunityPicks] = useState<CommunityPick[]>([]);
+
   // Submit Modal state
   const [showSubmissionForm, setShowSubmissionForm] = useState(false);
-  const [submissionType, setSubmissionType] = useState<'youtube' | 'spotify' | 'custom' | 'status'>('youtube');
+  // Batch 211 — the 'custom' (file-upload) type is gone: no new
+  // self-hosted audio may be added anywhere, for AdSense.
+  const [submissionType, setSubmissionType] = useState<'youtube' | 'spotify' | 'status'>('youtube');
   const [spotifyLink, setSpotifyLink] = useState('');
-  const [formAudioUrl, setFormAudioUrl] = useState('');
   const [isResolving, setIsResolving] = useState(false);
   const [formTitle, setFormTitle] = useState('');
   const [formArtist, setFormArtist] = useState('');
@@ -161,25 +180,6 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
   const [formError, setFormError] = useState('');
   const [formSuccess, setFormSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
-
-  // Audio upload timing state (shows elapsed time and processing duration)
-  const [audioUploadState, setAudioUploadState] = useState<{
-    isUploading: boolean;
-    progress: number;
-    elapsedSec: number;
-    isProcessing: boolean;
-    processingSec: number;
-    fileSizeStr: string;
-    completed: boolean;
-  }>({
-    isUploading: false,
-    progress: 0,
-    elapsedSec: 0,
-    isProcessing: false,
-    processingSec: 0,
-    fileSizeStr: '',
-    completed: false
-  });
 
   // Track user submissions & status view
   const [mySubmissionsList, setMySubmissionsList] = useState<any[]>([]);
@@ -194,6 +194,23 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
   const [identityEra, setIdentityEra] = useState('2026');
   const [identityNotes, setIdentityNotes] = useState('');
   const [isValidatingYoutube, setIsValidatingYoutube] = useState(false);
+
+  // The album list: the published config's discography when it has
+  // entries (same source as the Discography tab), otherwise the
+  // verified seed — so a future Admin-added album/year appears here
+  // automatically after publish.
+  const discographyEntries: DiscographyEntry[] = (passedConfig?.discography && Array.isArray(passedConfig.discography) && passedConfig.discography.length > 0)
+    ? passedConfig.discography
+    : DISCOGRAPHY_ENTRIES;
+  const albums = resolveAlbums(discographyEntries);
+
+  const yearsWithAlbums = new Set<number>();
+  for (const a of albums) {
+    const y = parseInt((a.releaseDate || '').slice(0, 4), 10);
+    if (!isNaN(y)) yearsWithAlbums.add(y);
+  }
+  const yearNav: number[] = [];
+  for (let y = YEAR_NAV_START; y <= YEAR_NAV_END; y++) yearNav.push(y);
 
   // Sync favorites back to localStorage
   useEffect(() => {
@@ -213,12 +230,12 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
     return () => window.removeEventListener('bts-favorites-changed', reload);
   }, []);
 
-  const toggleFavorite = (trackId: string, event: React.MouseEvent) => {
+  const toggleFavorite = (albumId: string, event: React.MouseEvent) => {
     event.stopPropagation();
     event.preventDefault();
-    const next = favorites.includes(trackId)
-      ? favorites.filter(id => id !== trackId)
-      : [...favorites, trackId];
+    const next = favorites.includes(albumId)
+      ? favorites.filter(id => id !== albumId)
+      : [...favorites, albumId];
     setFavorites(next);
     try {
       localStorage.setItem('bts_music_favorites', JSON.stringify(next));
@@ -226,80 +243,47 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
     window.dispatchEvent(new Event('bts-favorites-changed'));
   };
 
-  const fetchMusicData = async () => {
+  // Batch 211 — only community picks are fetched now (the album
+  // list comes from the discography config above). Approved
+  // submissions whose only source is a self-hosted audio file are
+  // never shown — they cannot play anymore.
+  const fetchCommunityPicks = async () => {
     try {
-      let combinedTracks: Track[] = [];
-
-      // 1. Load published tracks
-      const res = await fetch('/api/config/published');
-      if (res.ok) {
-        const data = await res.json();
-        if (data && Array.isArray(data.digitalTracks)) {
-          combinedTracks = data.digitalTracks;
-        }
-      }
-
-      // 2. Only merge submissions that have been explicitly approved by an admin
-      try {
-        const subRes = await fetch('/api/music/submissions');
-        if (subRes.ok) {
-          const subData = await subRes.json();
-          if (subData && Array.isArray(subData.submissions)) {
-            const existingIds = new Set(combinedTracks.map(t => t.id));
-            const submissionTracks: Track[] = subData.submissions
-              .filter((s: any) => s.status === 'approved' && (s.spotifyUrl || s.spotifyEmbed || s.audioUrl || s.youtubeUrl))
-              .map((s: any) => ({
-                id: s.id,
-                title: s.title || 'Official Track',
-                artist: s.artist || 'BTS',
-                audioUrl: s.audioUrl || '',
-                spotifyUrl: s.spotifyUrl || '',
-                spotifyEmbed: s.spotifyEmbed || '',
-                coverUrl: s.coverUrl || s.thumbnailUrl || 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/73/BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg/1280px-BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg',
-                genre: s.genre || s.album || '2026',
-                submittedBy: s.submittedBy || 'admin',
-                displayName: s.displayName || 'ARMY Curator',
-                description: s.description || s.notes || 'Curated track',
-                isPinned: s.isPinned || false,
-                isSpotlight: s.isSpotlight || false
-              }))
-              .filter((t: Track) => !existingIds.has(t.id));
-
-            if (submissionTracks.length > 0) {
-              combinedTracks = [...submissionTracks, ...combinedTracks];
-            }
-          }
-        }
-      } catch {
-        // quiet ignore
-      }
-
-      // Drop entries with no playable source at all (e.g. a track
-      // saved with an empty audio link) — they rendered as cards
-      // that could never play.
-      combinedTracks = combinedTracks.filter((t: any) =>
-        (t.audioUrl && String(t.audioUrl).trim() !== '') ||
-        (t.spotifyUrl && String(t.spotifyUrl).trim() !== '') ||
-        (t.spotifyEmbed && String(t.spotifyEmbed).trim() !== '') ||
-        (t.youtubeUrl && String(t.youtubeUrl).trim() !== '')
-      );
-
-      if (combinedTracks.length > 0) {
-        setDigitalTracks(combinedTracks);
-      }
-    } catch (err) {
-      console.error('Failed to load published music configs:', err);
-    } finally {
-      setLoading(false);
+      const subRes = await fetch('/api/music/submissions');
+      if (!subRes.ok) return;
+      const subData = await subRes.json();
+      if (!subData || !Array.isArray(subData.submissions)) return;
+      const picks: CommunityPick[] = subData.submissions
+        .filter((s: any) => {
+          if (s.status !== 'approved') return false;
+          const hasSpotify = !!(s.spotifyUrl || s.spotifyEmbed);
+          const yt = s.youtubeUrl || '';
+          const audioIsYt = typeof s.audioUrl === 'string' && /youtu\.?be/i.test(s.audioUrl);
+          return hasSpotify || !!yt || audioIsYt;
+        })
+        .map((s: any) => ({
+          id: s.id,
+          title: s.title || 'Official Track',
+          artist: s.artist || 'BTS',
+          spotifyUrl: s.spotifyUrl || '',
+          spotifyEmbed: s.spotifyEmbed || '',
+          youtubeUrl: s.youtubeUrl || (typeof s.audioUrl === 'string' && /youtu\.?be/i.test(s.audioUrl) ? s.audioUrl : ''),
+          coverUrl: s.coverUrl || s.thumbnailUrl || 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/73/BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg/1280px-BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg',
+          genre: s.genre || s.album || '2026',
+          submittedBy: s.submittedBy || 'admin',
+          displayName: s.displayName || 'ARMY Curator',
+          description: s.description || s.notes || 'Curated track',
+        }));
+      setCommunityPicks(picks);
+    } catch {
+      // quiet ignore
     }
   };
 
-  // Poll for fresh submissions occasionally (Batch 148: was every
-  // 7s — each poll re-read the whole submissions collection from
-  // Firestore for every visitor on this page; 60s is plenty fresh)
+  // Poll for fresh submissions occasionally (Batch 148: 60s is plenty fresh)
   useEffect(() => {
-    fetchMusicData();
-    const interval = setInterval(fetchMusicData, 60000);
+    fetchCommunityPicks();
+    const interval = setInterval(fetchCommunityPicks, 60000);
     return () => clearInterval(interval);
   }, []);
 
@@ -365,8 +349,11 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
             setFormEra(data.era || data.genre);
           }
           if (data.type === 'youtube') {
-            setSubmissionType('custom');
-            setFormAudioUrl(data.youtubeUrl || cleanInput);
+            // Batch 211 — a YouTube link resolves into the YouTube
+            // tab now (the old 'custom' audio tab is gone).
+            setSubmissionType('youtube');
+            setIdentityYoutubeUrl(data.youtubeUrl || cleanInput);
+            validateYoutubeMusicUrl(data.youtubeUrl || cleanInput);
           }
           setFormSuccess(`Music recognized: "${data.title}" by ${data.artist || 'BTS'}! 🎧🎉`);
           setIsResolving(false);
@@ -515,7 +502,7 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
 
     let finalTitle = formTitle.trim();
     let finalArtist = formArtist.trim() || 'BTS';
-    let finalAudioUrl = formAudioUrl.trim();
+    let finalAudioUrl = '';
     let finalSpotifyUrl = '';
     let finalSpotifyEmbed = '';
     let finalCover = formCoverUrl.trim();
@@ -554,18 +541,6 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
           finalTitle = finalTitle || linkTrimmed;
           finalSpotifyUrl = linkTrimmed;
         }
-      }
-      if (!finalCover) {
-        finalCover = 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/73/BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg/1280px-BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg';
-      }
-    } else if (submissionType === 'custom') {
-      if (!finalTitle) {
-        setFormError('Track title is required.');
-        return;
-      }
-      if (!finalAudioUrl) {
-        setFormError('An audio URL or uploaded audio file is required.');
-        return;
       }
       if (!finalCover) {
         finalCover = 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/73/BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg/1280px-BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg';
@@ -615,7 +590,6 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
       ensureProfile(submitDisplayName || submitUsername, { country: formCountry });
       setFormSuccess('Track request submitted directly to Admin Music Requests queue! ⏳ Once reviewed and approved by an administrator, your track will be published live to the public music catalog. 💜');
       setSpotifyLink('');
-      setFormAudioUrl('');
       setFormTitle('');
       setFormArtist('');
       setFormCoverUrl('');
@@ -648,144 +622,119 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
     }
   };
 
-  // Filters calculation
-  const filteredTracks = digitalTracks.filter(track => {
+  // Batch 211 — album filtering: search across titles, title
+  // tracks and track names; the year nav filters by release year;
+  // 'All' shows every year. Favorites filter applies on top.
+  const filteredAlbums = albums.filter((album) => {
     const query = searchQuery.toLowerCase().trim();
-    const matchesSearch = 
-      track.title.toLowerCase().includes(query) ||
-      track.artist.toLowerCase().includes(query) ||
-      (track.submittedBy || '').toLowerCase().includes(query) ||
-      (track.displayName || '').toLowerCase().includes(query);
-
-    const matchesEra = selectedEra === 'All Eras' || track.genre === selectedEra;
-    const matchesFav = !showFavoritesOnly || favorites.includes(track.id);
-    return matchesSearch && matchesEra && matchesFav;
-  });
-
-  // Highlight and prioritize Pinned and Spotlight tracks at the top
-  const sortedTracks = [...filteredTracks].sort((a, b) => {
-    const aSpot = !!a.isSpotlight;
-    const bSpot = !!b.isSpotlight;
-    if (aSpot && !bSpot) return -1;
-    if (!aSpot && bSpot) return 1;
-
-    const aPin = !!a.isPinned;
-    const bPin = !!b.isPinned;
-    if (aPin && !bPin) return -1;
-    if (!aPin && bPin) return 1;
-
-    return 0;
-  });
+    const matchesSearch = !query ||
+      album.title.toLowerCase().includes(query) ||
+      (album.titleTrack || '').toLowerCase().includes(query) ||
+      (album.type || '').toLowerCase().includes(query) ||
+      album.tracks.some((t) => t.toLowerCase().includes(query));
+    const year = parseInt((album.releaseDate || '').slice(0, 4), 10);
+    const matchesYear = selectedYear === 'All' || year === selectedYear;
+    const matchesFav = !showFavoritesOnly || favorites.includes(album.id);
+    return matchesSearch && matchesYear && matchesFav;
+  }).sort((a, b) => (a.releaseDate || '').localeCompare(b.releaseDate || ''));
 
   // Batch 104: Streaming Goals cover art + play always use the
   // FULL list, never a filtered view (e.g. Favorites-only).
-  const allTracksSorted = [...digitalTracks].sort((a, b) => {
-    const aSpot = !!a.isSpotlight;
-    const bSpot = !!b.isSpotlight;
-    if (aSpot && !bSpot) return -1;
-    if (!aSpot && bSpot) return 1;
-    const aPin = !!a.isPinned;
-    const bPin = !!b.isPinned;
-    if (aPin && !bPin) return -1;
-    if (!aPin && bPin) return 1;
-    return 0;
-  });
-
-  // One player only: the bottom bar. Every track — uploaded audio or
-  // Spotify — is queued into the global player and plays there; there
-  // is no separate Spotify card on this page anymore.
-  const activateTrack = (track: any, idx: number, isActive: boolean) => {
-    if (isActive) {
-      togglePlay();
-    } else {
-      handlePlayTrackAtIndex(idx);
+  const trackMetaForGoals: Record<string, { coverUrl: string; spotifyUrl: string }> = {};
+  for (const album of albums) {
+    for (const t of album.tracks) {
+      trackMetaForGoals[t.toLowerCase()] = {
+        coverUrl: album.coverUrl || '',
+        spotifyUrl: album.spotifyCanonicalUrl || album.spotifyUrl || '',
+      };
     }
+  }
+
+  // Streaming Goals "play" — jump to the album that holds the song
+  // and open its Spotify embed (the audio player is retired here).
+  const jumpToAlbumForTrack = (title: string) => {
+    const norm = (s: string) => s.toLowerCase().replace(/\s*\([^)]*\)\s*/g, '').replace(/['’]/g, "'").trim();
+    const want = norm(title);
+    const found = albums.find((a) =>
+      a.tracks.some((t) => {
+        const n = norm(t);
+        return n === want || n.startsWith(want) || want.startsWith(n);
+      })
+    );
+    if (!found) return;
+    const year = parseInt((found.releaseDate || '').slice(0, 4), 10);
+    if (!isNaN(year)) setSelectedYear(year);
+    setExpandedAlbumId(found.id);
+    window.setTimeout(() => {
+      document.getElementById(`music-album-${found.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 120);
   };
 
-  // Batch 78: queue building is shared by per-track play, Play All
-  // and Shuffle Play.
-  const buildQueueItems = (list: any[]): QueueItem[] => list.map(t => {
-      const albumObj: Album = {
-        id: t.album || t.id + '-album_wrapper',
-        title: t.album || 'Digital Archive',
-        coverUrl: t.coverUrl || 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/73/BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg/1280px-BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg',
-        type: 'group_song',
-        releaseDate: t.releaseDate || '2026',
-        description: t.description || '',
-        tracks: [],
-        spotifyEmbed: '',
-        appleMusicEmbed: '',
-        youtubeEmbed: '',
-        relatedVideos: [],
-        gallery: []
-      };
-      return {
-        track: {
-          id: t.id,
-          title: t.title,
-          artist: t.artist,
-          duration: t.duration || '3:30',
-          audioUrl: t.audioUrl || '',
-          spotifyUrl: t.spotifyUrl || '',
-          lyrics: t.lyrics || '',
-          lyricsKo: t.lyricsKo || '',
-          lyricsEn: t.lyricsEn || '',
-          description: t.description || '',
-          genre: t.genre || 'BTS',
-          coverUrl: t.coverUrl || 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/73/BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg/1280px-BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg',
-        },
-        album: albumObj
-      };
-    });
-
-  const handlePlayTrackAtIndex = (index: number) => {
-    setWholeQueue(buildQueueItems(sortedTracks), index);
-  };
-
-  const playAllTracks = () => handlePlayTrackAtIndex(0);
-
-  const shufflePlayTracks = () => {
-    const shuffled = [...sortedTracks];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-    }
-    setWholeQueue(buildQueueItems(shuffled), 0);
+  const toggleAlbumTracks = (albumId: string) => {
+    setExpandedTracks((prev) => ({ ...prev, [albumId]: !prev[albumId] }));
   };
 
   return (
     <div className="min-h-screen bg-[#070412] text-stone-100 py-4 px-4 md:px-8 font-sans" id="spotify-music-page-root">
       <div className="max-w-7xl mx-auto space-y-6">
 
-        {/* Simple header — everything plays in the bottom bar */}
+        {/* Batch 211 header — every BTS album, 2013–2026, on Spotify */}
         <div className="space-y-1">
           <h1 className="text-xl md:text-2xl font-extrabold tracking-tight text-white">
-            🎵 Enjoy your BANGTAN MUSIC
+            🎵 BTS Music — Every Album, 2013–2026
           </h1>
           <p className="text-stone-400 text-xs">
-            Tap any track — it plays right in the player bar at the bottom. Spotify tracks play there too.
+            Pick a year, tap an album — it plays on Spotify right here. No downloads, no uploads.
           </p>
-          {/* Batch 78: Play All / Shuffle */}
-          {sortedTracks.length > 1 && (
-            <div className="flex flex-wrap gap-2 pt-2.5">
+          <p className="text-stone-500 text-[11px]">
+            Tip: log in to Spotify in your browser for full songs — otherwise you&apos;ll hear 30-second previews.
+          </p>
+        </div>
+
+        {/* Batch 211 — year navigation (owner 2026-11-30): 2013 to
+            2026, derived from each album's release year. Years with
+            no release are greyed out; 'All' lists every year. */}
+        <div
+          className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 music-year-nav"
+          role="tablist"
+          aria-label="Browse music by year"
+        >
+          <button
+            onClick={() => setSelectedYear('All')}
+            className={`shrink-0 px-3.5 py-2 rounded-full text-xs font-extrabold font-mono transition-all cursor-pointer border ${
+              selectedYear === 'All'
+                ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white border-purple-400/40 shadow-lg shadow-purple-900/30'
+                : 'bg-black/30 text-stone-300 border-purple-500/20 hover:border-purple-400/50'
+            }`}
+          >
+            All Years
+          </button>
+          {yearNav.map((year) => {
+            const hasAlbums = yearsWithAlbums.has(year);
+            const count = albums.filter((a) => parseInt((a.releaseDate || '').slice(0, 4), 10) === year).length;
+            const isActive = selectedYear === year;
+            return (
               <button
-                onClick={playAllTracks}
-                className="px-4 py-2 rounded-full bg-gradient-to-r from-purple-600 to-pink-600 text-white text-xs font-extrabold flex items-center gap-1.5 hover:opacity-90 cursor-pointer shadow-lg shadow-purple-900/30"
+                key={year}
+                onClick={() => { if (hasAlbums) setSelectedYear(year); }}
+                disabled={!hasAlbums}
+                title={hasAlbums ? `${count} release${count === 1 ? '' : 's'} in ${year}` : `No BTS release in ${year}`}
+                className={`shrink-0 px-3.5 py-2 rounded-full text-xs font-extrabold font-mono transition-all border ${
+                  isActive
+                    ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white border-purple-400/40 shadow-lg shadow-purple-900/30'
+                    : hasAlbums
+                      ? 'bg-black/30 text-stone-300 border-purple-500/20 hover:border-purple-400/50 cursor-pointer'
+                      : 'bg-black/15 text-stone-600 border-white/5 cursor-not-allowed opacity-50'
+                }`}
               >
-                <Play className="w-3.5 h-3.5" /> Play All ({sortedTracks.length})
+                {year}{hasAlbums && count > 1 ? ` (${count})` : ''}
               </button>
-              <button
-                onClick={shufflePlayTracks}
-                className="px-4 py-2 rounded-full border border-purple-400/40 bg-purple-500/10 text-purple-200 text-xs font-extrabold flex items-center gap-1.5 hover:bg-purple-500/20 cursor-pointer"
-              >
-                <Shuffle className="w-3.5 h-3.5" /> Shuffle
-              </button>
-            </div>
-          )}
+            );
+          })}
         </div>
 
         {/* Batch 195 — mobile: the controls hide behind a drop-down
-            toggle (owner 2026-11-23) so the track list starts higher.
+            toggle (owner 2026-11-23) so the album list starts higher.
             The grid-rows trick animates the drop; on desktop
             (lg:grid-rows-[1fr]) the panel is always open. The dot
             shows when any filter is active. */}
@@ -797,7 +746,7 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
           <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider font-mono">
             <SlidersHorizontal className="w-4 h-4 text-purple-400" />
             Search &amp; Filters
-            {(searchQuery || selectedEra !== 'All Eras' || showFavoritesOnly) && (
+            {(searchQuery || showFavoritesOnly) && (
               <span className="w-2 h-2 rounded-full bg-purple-400" title="A filter is active" />
             )}
           </span>
@@ -805,10 +754,10 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
         </button>
         <div className={`grid transition-all duration-300 ease-in-out lg:grid-rows-[1fr] ${filtersOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
           <div className="overflow-hidden min-h-0">
-        {/* Central Controls: Search, Era Filter and Share Button */}
+        {/* Central Controls: Search, Favorites and Share Button */}
         <div className="bg-black/30 border border-purple-500/10 backdrop-blur-md p-4 sm:p-6 rounded-3xl flex flex-col md:flex-row gap-4 items-center justify-between shadow-2xl">
-          
-          {/* Leftside: Search & Selection */}
+
+          {/* Leftside: Search */}
           <div className="flex flex-col sm:flex-row items-stretch gap-3 w-full md:w-auto flex-1">
             <div className="relative flex-grow max-w-md">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-purple-400/60" />
@@ -816,11 +765,11 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search songs, artists, or ARMY curators..."
+                placeholder="Search albums, songs, or title tracks..."
                 className="w-full bg-[#0a061b]/80 border border-purple-500/15 hover:border-purple-500/30 focus:border-purple-400 rounded-2xl pl-10 pr-4 py-2.5 text-xs text-stone-200 focus:outline-none placeholder:text-stone-600 transition-all font-sans"
               />
               {searchQuery && (
-                <button 
+                <button
                   onClick={() => setSearchQuery('')}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 hover:text-white"
                 >
@@ -828,27 +777,11 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
                 </button>
               )}
             </div>
-
-            {/* Selector filter for Era Coordinates */}
-            <div className="flex items-center gap-2 shrink-0">
-              <label className="text-[10px] uppercase font-mono text-purple-400 font-bold hidden sm:inline">Era:</label>
-              <select
-                value={selectedEra}
-                onChange={(e) => setSelectedEra(e.target.value)}
-                className="bg-[#0a061b]/80 border border-purple-500/15 hover:border-purple-500/30 focus:border-purple-400 focus:outline-none rounded-2xl px-4 py-2.5 text-xs text-stone-300 transition-all font-sans"
-              >
-                {TIMELINE_YEARS.map(yr => (
-                  <option key={yr} value={yr} className="bg-[#070412] text-stone-300">
-                    {yr === 'All Eras' ? 'All BTS Eras' : `Era ${yr}`}
-                  </option>
-                ))}
-              </select>
-            </div>
           </div>
 
-          {/* Rightside: Submit Track Action Button */}
+          {/* Rightside: Favorites + Submit Track Action Button */}
           <div className="flex items-center gap-2.5 w-full md:w-auto">
-            {/* Batch 104 — Favorites filter (owner's pick #7) */}
+            {/* Batch 104 — Favorites filter (owner's pick #7), now for albums */}
             <button
               onClick={() => setShowFavoritesOnly((v) => !v)}
               className={`flex-1 md:flex-none px-4 py-3 font-mono text-xs font-bold uppercase rounded-2xl flex items-center justify-center gap-2 transition-all select-none cursor-pointer border ${
@@ -856,7 +789,7 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
                   ? 'bg-gradient-to-r from-pink-600 to-rose-600 text-white border-pink-400/40 shadow-lg shadow-pink-600/25'
                   : 'bg-black/30 text-pink-300 border-pink-500/25 hover:border-pink-400/50'
               }`}
-              title="Show only your favorite songs"
+              title="Show only your favorite albums"
             >
               <Heart className={`w-4 h-4 ${showFavoritesOnly ? 'fill-current' : ''}`} />
               <span>Favorites ({favorites.length})</span>
@@ -881,260 +814,255 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
           </div>
         </div>
 
-        {/* PUBLIC MUSIC CORNER GRID */}
-        {loading ? (
-          <div className="text-center py-20 space-y-4">
-            <div className="w-10 h-10 border-2 border-t-purple-500 border-r-purple-500 border-b-transparent border-l-transparent rounded-full animate-spin mx-auto"></div>
-            <p className="text-xs text-stone-500 uppercase tracking-widest font-mono">Syncing cosmic coordinate links...</p>
-          </div>
-        ) : sortedTracks.length === 0 ? (
+        {/* Batch 211 — album list for the selected year */}
+        {filteredAlbums.length === 0 ? (
           <div className="text-center py-24 bg-black/15 border border-purple-500/5 rounded-3xl p-8 max-w-md mx-auto space-y-4">
             <Disc className="w-12 h-12 text-purple-500/30 mx-auto animate-spin" style={{ animationDuration: '8s' }} />
-            <h3 className="font-bold text-stone-300 text-sm font-mono uppercase tracking-wide">No Coordinate Matches</h3>
+            <h3 className="font-bold text-stone-300 text-sm font-mono uppercase tracking-wide">No Releases Found</h3>
             <p className="text-xs text-stone-500 leading-relaxed">
               {showFavoritesOnly
-                ? 'No favorite songs in this selection yet. Tap the heart on any song above to add it here.'
-                : 'No matching Spotify tracks shared for this selection. Be the first to launch a track coordinates link!'}
+                ? 'No favorite albums in this selection yet. Tap the heart on any album below to add it here.'
+                : searchQuery
+                  ? 'No album or song matches that search. Try another title.'
+                  : 'No BTS release in this year yet.'}
             </p>
-            <button
-              onClick={() => setShowSubmissionForm(true)}
-              className="px-4 py-2 bg-purple-950/60 hover:bg-purple-900/60 border border-purple-500/25 rounded-xl text-stone-300 font-mono text-[10px] uppercase font-bold"
-            >
-              Share Music Now 💜
-            </button>
+            {(searchQuery || showFavoritesOnly) && (
+              <button
+                onClick={() => { setSearchQuery(''); setShowFavoritesOnly(false); }}
+                className="px-4 py-2 bg-purple-950/60 hover:bg-purple-900/60 border border-purple-500/25 rounded-xl text-stone-300 font-mono text-[10px] uppercase font-bold"
+              >
+                Clear Filters
+              </button>
+            )}
           </div>
         ) : (
-          <div className="flex flex-col lg:flex-row gap-8 items-start relative animate-in fade-in duration-500 pb-28">
-            {/* Left Side: Spotify-style List Layout */}
-            <div className="flex-1 w-full space-y-2">
-              <div className="hidden sm:flex items-center justify-between px-4 py-2 border-b border-purple-500/10 text-[10px] font-mono uppercase tracking-wider text-purple-400 font-bold">
-                <div className="flex items-center gap-4 flex-1">
-                  <span className="w-8 text-center">#</span>
-                  <span>Title / Artist</span>
-                </div>
-                <div className="flex items-center gap-6 pr-24">
-                  <span className="w-24 text-left">Era</span>
-                  <span className="w-36 text-left">Curator</span>
-                </div>
-              </div>
-
-              <div className="space-y-2" id="spotify-list-layout-container">
-                {sortedTracks.map((track, idx) => {
-                  const isFav = favorites.includes(track.id);
-                  const isActive = activePlaybackId === track.id;
-                  const hasSpotify = !!(track.spotifyUrl || track.spotifyEmbed);
-                  // Batch 165 — vinyl tint for this track's disc.
-                  const disc = ALBUM_DISC_COLORS[track.album || ''] || DEFAULT_MUSIC_DISC;
-
-                  return (
-                    <div
-                      key={track.id}
-                      className="flex flex-col space-y-2"
-                    >
-                      <div
-                        onClick={() => activateTrack(track, idx, isActive)}
-                        className={`music-track-row w-full flex items-center justify-between p-3 rounded-2xl bg-black/15 border transition-all duration-300 cursor-pointer ${
-                          isActive
-                            ? 'border-purple-500 bg-purple-950/20 shadow-lg shadow-purple-900/10'
-                            : false
-                            ? 'border-[#1db954]/50 bg-[#1db954]/10 shadow-lg shadow-green-950/20'
-                            : track.isSpotlight
-                            ? 'border-amber-500/40 bg-amber-950/15 hover:border-amber-400/60 hover:bg-amber-950/25'
-                            : track.isPinned
-                            ? 'border-indigo-500/20 bg-indigo-950/10 hover:border-indigo-500/40 hover:bg-indigo-950/20'
-                            : 'border-purple-500/5 hover:border-purple-500/25 bg-[#0a061b]/35 hover:bg-[#0a061b]/65'
-                        }`}
-                        id={`music-track-row-${track.id}`}
-                      >
-                        {/* Left Block: Thumbnail and details */}
-                        <div className="flex items-center gap-4 min-w-0 flex-1">
-                          <div className="flex items-center justify-center w-8 shrink-0 text-stone-500 font-mono text-xs">
-                            {isActive ? (
-                              <span className="relative flex h-2 w-2">
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-purple-400 opacity-75"></span>
-                                <span className="relative inline-flex rounded-full h-2 w-2 bg-purple-500"></span>
-                              </span>
-                            ) : track.isSpotlight ? (
-                              <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 animate-pulse" />
-                            ) : track.isPinned ? (
-                              <Pin className="w-3.5 h-3.5 text-indigo-400 fill-indigo-400" />
-                            ) : (
-                              <span className="text-[11px] font-bold text-stone-600">{idx + 1}</span>
-                            )}
-                          </div>
-
-                          {/* Batch 165 — mini vinyl disc: the track's own
-                              cover as the label, album-tinted vinyl
-                              ring with groove rings + spindle dot.
-                              Spins while this track plays, and while
-                              the row is hovered (see index.css). */}
-                          <div
-                            className={`music-disc relative w-12 h-12 shrink-0 rounded-full ${isActive && isPlaying ? 'music-disc-spinning' : ''}`}
-                            style={{
-                              background: `radial-gradient(circle at 32% 30%, ${disc.light} 0%, ${disc.base} 50%, #17131f 85%, #0a0a12 100%)`,
-                              boxShadow: '0 0 0 1px rgba(255,255,255,0.12), 0 4px 12px rgba(0,0,0,0.45)',
-                            }}
-                          >
-                            <div
-                              className="absolute inset-0 rounded-full"
-                              style={{ background: 'repeating-radial-gradient(circle at center, rgba(255,255,255,0.08) 0 1px, transparent 1px 3px)' }}
-                            />
-                            <div
-                              className="absolute inset-0 rounded-full"
-                              style={{ background: 'conic-gradient(from 210deg, transparent 0deg, rgba(255,255,255,0.22) 16deg, transparent 36deg)' }}
-                            />
-                            <div className="absolute inset-[10px] rounded-full overflow-hidden">
-                              <img
-                                src={track.coverUrl || 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/73/BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg/1280px-BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg'}
-                                alt=""
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-cover"
-                              />
-                            </div>
-                            <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[5px] h-[5px] rounded-full bg-black/85 ring-1 ring-white/50" />
-                          </div>
-
-                          <div className="min-w-0 flex-1 pr-2">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="font-extrabold text-stone-100 text-sm truncate max-w-[220px]">
-                                {track.title}
-                              </span>
-                              {track.isSpotlight && (
-                                <span className="px-1.5 py-0.5 text-[8px] font-mono leading-none bg-amber-500 text-black font-bold rounded shadow-sm">
-                                  🌟 Spotlight
-                                </span>
-                              )}
-                              {track.isPinned && (
-                                <span className="px-1.5 py-0.5 text-[8px] font-mono leading-none bg-indigo-600 text-white font-bold rounded shadow-sm">
-                                  📌 Pinned
-                                </span>
-                              )}
-                              {hasSpotify && (() => {
-                                // The Spotify badge is a real link (Batch 98):
-                                // clicking it opens this track on Spotify in
-                                // a new tab instead of playing the row.
-                                const spUrl = parseSpotifyInput(track.spotifyUrl || track.spotifyEmbed)?.canonicalUrl || track.spotifyUrl;
-                                const badgeCls = "spotify-badge px-1.5 py-0.5 text-[8.5px] font-mono leading-none font-bold rounded flex items-center gap-1";
-                                return spUrl ? (
-                                  <a
-                                    href={spUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    onClick={(e) => e.stopPropagation()}
-                                    title="Open on Spotify"
-                                    className={`${badgeCls} transition-colors cursor-pointer`}
-                                  >
-                                    <Music className="w-2.5 h-2.5" /> Spotify
-                                  </a>
-                                ) : (
-                                  <span className={badgeCls}>
-                                    <Music className="w-2.5 h-2.5" /> Spotify
-                                  </span>
-                                );
-                              })()}
-                            </div>
-                            <p className="text-[11.5px] text-stone-400 truncate">{track.artist}</p>
-                          </div>
-                        </div>
-
-                        {/* Middle Block: Era & Curator metadata */}
-                        <div className="hidden sm:flex items-center gap-6 text-xs text-stone-400 font-mono pr-6 shrink-0">
-                          <div className="w-24 text-left">
-                            <span className="px-2 py-0.5 rounded-full bg-purple-950/50 border border-purple-500/10 text-[9px] text-purple-300 font-bold uppercase tracking-wider">
-                              Era {track.genre || 'BTS'}
-                            </span>
-                          </div>
-                          <div className="w-36 text-left truncate flex items-center gap-1 text-stone-300">
-                            <User className="w-3 h-3 text-purple-400 shrink-0" />
-                            <span className="truncate">@{track.submittedBy || 'guest'}</span>
-                          </div>
-                        </div>
-
-                        {/* Right Block: Interactive triggers (favorites, embed toggle, and play) */}
-                        <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
-                          {track.lyrics && track.lyrics.trim() !== '' && (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openLyrics({
-                                  id: track.id,
-                                  title: track.title,
-                                  artist: track.artist,
-                                  duration: track.duration || '',
-                                  lyrics: track.lyrics,
-                                  lyricsKo: track.lyricsKo || '',
-                                  lyricsEn: track.lyricsEn || '',
-                                  coverUrl: track.coverUrl,
-                                  audioUrl: track.audioUrl || '',
-                                  spotifyUrl: track.spotifyUrl || '',
-                                });
-                              }}
-                              className="p-2 rounded-xl border bg-black/40 border-purple-500/10 text-stone-300 hover:text-white hover:bg-purple-500/20 transition-all cursor-pointer"
-                              title="View lyrics"
-                            >
-                              <FileText className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-
-                          <button
-                            onClick={(e) => toggleFavorite(track.id, e)}
-                            className={`p-2.5 rounded-xl border transition-all cursor-pointer ${
-                              isFav
-                                ? 'bg-pink-600/25 border-pink-500/50 text-pink-400 hover:bg-pink-500/30 scale-105'
-                                : 'bg-black/40 border-purple-500/10 text-stone-400 hover:text-pink-300 hover:bg-black/60'
-                            }`}
-                            title={isFav ? "Remove from Favorites" : "Mark Favorite"}
-                          >
-                            <Heart className={`w-[18px] h-[18px] ${isFav ? 'fill-current' : ''}`} />
-                          </button>
-
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              activateTrack(track, idx, isActive);
-                            }}
-                            className={`p-2.5 rounded-full transition-all cursor-pointer ${
-                              isActive
-                                ? 'bg-purple-600 text-white shadow-md shadow-purple-600/20'
-                                : 'bg-purple-950/80 border border-purple-500/20 text-purple-300 hover:bg-purple-600 hover:text-white'
-                            }`}
-                          >
-                            {isActive && isPlaying ? (
-                              <Pause className="w-3.5 h-3.5 animate-pulse" />
-                            ) : (
-                              <Play className="w-3.5 h-3.5 fill-current" />
-                            )}
-                          </button>
-                        </div>
-                      </div>
-
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start pb-4" id="music-album-list">
+            {filteredAlbums.map((album) => {
+              const isFav = favorites.includes(album.id);
+              const isExpanded = expandedAlbumId === album.id;
+              const showAll = !!expandedTracks[album.id];
+              const visibleTracks = showAll ? album.tracks : album.tracks.slice(0, 8);
+              const discColor = album.discColor || '#9333ea';
+              return (
+                <article
+                  key={album.id}
+                  id={`music-album-${album.id}`}
+                  className="music-album-card w-full rounded-3xl bg-black/30 border border-purple-500/10 overflow-hidden shadow-2xl scroll-mt-24"
+                >
+                  {/* Album header: cover + meta */}
+                  <div className="flex gap-4 p-4 sm:p-5">
+                    <div className="relative shrink-0">
+                      <img
+                        src={album.coverUrl || 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/73/BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg/1280px-BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg'}
+                        alt={`${album.title} cover`}
+                        referrerPolicy="no-referrer"
+                        loading="lazy"
+                        className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border border-white/10 shadow-lg"
+                      />
+                      <span
+                        className="absolute -bottom-1.5 -right-1.5 w-5 h-5 rounded-full ring-2 ring-[#070412]"
+                        style={{ background: `radial-gradient(circle at 35% 30%, ${discColor} 0%, #17131f 75%)` }}
+                        title="Album colour"
+                      />
                     </div>
-                  );
-                })}
-              </div>
-            </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <h2 className="font-extrabold text-stone-100 text-base sm:text-lg leading-tight">
+                          {album.title}
+                        </h2>
+                        <button
+                          onClick={(e) => toggleFavorite(album.id, e)}
+                          className={`p-2 rounded-xl border transition-all cursor-pointer shrink-0 ${
+                            isFav
+                              ? 'bg-pink-600/25 border-pink-500/50 text-pink-400 hover:bg-pink-500/30'
+                              : 'bg-black/40 border-purple-500/10 text-stone-400 hover:text-pink-300 hover:bg-black/60'
+                          }`}
+                          title={isFav ? 'Remove from Favorites' : 'Mark Favorite'}
+                        >
+                          <Heart className={`w-4 h-4 ${isFav ? 'fill-current' : ''}`} />
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                        <span className="px-2 py-0.5 rounded-full bg-purple-950/50 border border-purple-500/10 text-[9px] text-purple-300 font-bold uppercase tracking-wider">
+                          {album.type || 'Album'}
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/40 border border-white/5 text-[9px] text-stone-400 font-mono">
+                          <Calendar className="w-2.5 h-2.5" /> {formatReleaseDate(album.releaseDate)}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-black/40 border border-white/5 text-[9px] text-stone-400 font-mono">
+                          {album.tracks.length} track{album.tracks.length === 1 ? '' : 's'}
+                        </span>
+                      </div>
+                      {album.titleTrack && (
+                        <p className="text-[11.5px] text-stone-400 mt-1.5 truncate">
+                          Title track: <span className="text-purple-300 font-semibold">{album.titleTrack}</span>
+                        </p>
+                      )}
+                    </div>
+                  </div>
 
+                  {/* Numbered tracklist (titles only — no lyrics) */}
+                  {album.tracks.length > 0 && (
+                    <div className="px-4 sm:px-5 pb-3">
+                      <p className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-purple-400 font-bold pb-2">
+                        <ListMusic className="w-3.5 h-3.5" /> Tracklist
+                      </p>
+                      <ol className="space-y-1">
+                        {visibleTracks.map((track, i) => (
+                          <li key={`${album.id}-${i}`} className="flex items-baseline gap-2.5 text-xs text-stone-300">
+                            <span className="w-5 shrink-0 text-right font-mono text-[10px] text-stone-500">{i + 1}.</span>
+                            <span className="truncate">{track}</span>
+                          </li>
+                        ))}
+                      </ol>
+                      {album.tracks.length > 8 && (
+                        <button
+                          onClick={() => toggleAlbumTracks(album.id)}
+                          className="mt-2 text-[11px] font-mono font-bold text-purple-300 hover:text-purple-200 cursor-pointer flex items-center gap-1"
+                        >
+                          {showAll ? 'Show fewer tracks' : `Show all ${album.tracks.length} tracks`}
+                          <ChevronDown className={`w-3 h-3 transition-transform ${showAll ? 'rotate-180' : ''}`} />
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Spotify play controls */}
+                  <div className="px-4 sm:px-5 pb-4 sm:pb-5 space-y-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {album.spotifyEmbedUrl ? (
+                        <button
+                          onClick={() => setExpandedAlbumId(isExpanded ? null : album.id)}
+                          className={`px-4 py-2.5 rounded-full text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all ${
+                            isExpanded
+                              ? 'bg-[#1db954] text-white shadow-lg shadow-green-950/30'
+                              : 'bg-gradient-to-r from-purple-600 to-pink-600 text-white hover:opacity-90 shadow-lg shadow-purple-900/30'
+                          }`}
+                        >
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                          {isExpanded ? 'Hide Spotify Player' : 'Play on Spotify'}
+                        </button>
+                      ) : null}
+                      {album.spotifyCanonicalUrl ? (
+                        <a
+                          href={album.spotifyCanonicalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="spotify-badge px-3 py-2.5 text-[11px] font-mono font-bold rounded-full flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <Music className="w-3.5 h-3.5" /> Open on Spotify
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      ) : (
+                        <span className="text-[11px] text-stone-500">Spotify link not added yet — the admin can add it in the Discography settings.</span>
+                      )}
+                    </div>
+
+                    {/* Lazy Spotify album embed — the iframe is only
+                        rendered once the album is expanded, so the
+                        page stays light with 21 albums on it. */}
+                    {isExpanded && album.spotifyEmbedUrl && (
+                      <div className="rounded-2xl overflow-hidden border border-[#1db954]/30 shadow-inner bg-black">
+                        <iframe
+                          src={album.spotifyEmbedUrl}
+                          width="100%"
+                          height="352"
+                          frameBorder="0"
+                          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                          loading="lazy"
+                          title={`Listen to ${album.title} on Spotify`}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
 
-        {/* ARMY Streaming Goals (Batch 93) — AFTER the track list
+        {/* Batch 211 — Community Picks: admin-approved visitor
+            submissions that play on Spotify or YouTube. Legacy
+            self-hosted audio submissions are never listed here. */}
+        {communityPicks.length > 0 && (
+          <section className="space-y-3 pb-4">
+            <div className="space-y-1">
+              <h2 className="text-base md:text-lg font-extrabold tracking-tight text-white">
+                💜 Community Picks
+              </h2>
+              <p className="text-stone-400 text-xs">
+                Tracks shared by ARMY and approved by the admin — playing on Spotify or YouTube.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {communityPicks.map((pick) => {
+                const spotifyEmbed = getEmbeddedPlayerUrl(pick.spotifyEmbed || pick.spotifyUrl);
+                const ytEmbed = !spotifyEmbed && pick.youtubeUrl ? getYoutubeEmbedUrl(pick.youtubeUrl) : '';
+                return (
+                  <article key={pick.id} className="rounded-3xl bg-black/30 border border-purple-500/10 overflow-hidden shadow-2xl">
+                    <div className="flex items-center gap-3 p-4">
+                      <img
+                        src={pick.coverUrl}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        loading="lazy"
+                        className="w-12 h-12 rounded-xl object-cover border border-white/10 shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-extrabold text-stone-100 text-sm truncate">{pick.title}</h3>
+                        <p className="text-[11.5px] text-stone-400 truncate">
+                          {pick.artist} · <span className="inline-flex items-center gap-1"><User className="w-3 h-3 text-purple-400" />@{pick.submittedBy}</span>
+                        </p>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full bg-purple-950/50 border border-purple-500/10 text-[9px] text-purple-300 font-bold uppercase tracking-wider shrink-0">
+                        Era {pick.genre || 'BTS'}
+                      </span>
+                    </div>
+                    {spotifyEmbed ? (
+                      <div className="px-4 pb-4">
+                        <div className="rounded-xl overflow-hidden border border-[#1db954]/30 bg-black">
+                          <iframe
+                            src={spotifyEmbed}
+                            width="100%"
+                            height="152"
+                            frameBorder="0"
+                            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                            loading="lazy"
+                            title={`Listen to ${pick.title} on Spotify`}
+                          />
+                        </div>
+                      </div>
+                    ) : ytEmbed ? (
+                      <div className="px-4 pb-4">
+                        <div className="rounded-xl overflow-hidden border border-red-500/30 bg-black aspect-video">
+                          <iframe
+                            src={ytEmbed}
+                            width="100%"
+                            height="100%"
+                            frameBorder="0"
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                            allowFullScreen
+                            loading="lazy"
+                            title={`Watch ${pick.title} on YouTube`}
+                          />
+                        </div>
+                      </div>
+                    ) : null}
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* ARMY Streaming Goals (Batch 93) — AFTER the album list
             (owner's placement): one box, five rows visible, the
             rest scroll down inside it */}
         <div className="pb-28">
           <StreamingGoals
             goals={passedConfig?.streamingGoals}
-            trackMeta={Object.fromEntries(
-              allTracksSorted.map((t: any) => [
-                String(t.title || '').toLowerCase(),
-                { coverUrl: t.coverUrl || '', spotifyUrl: t.spotifyUrl || '' }
-              ])
-            )}
-            onPlay={(title) => {
-              const idx = allTracksSorted.findIndex(
-                (t: any) => String(t.title || '').toLowerCase() === title.toLowerCase()
-              );
-              if (idx >= 0) setWholeQueue(buildQueueItems(allTracksSorted), idx);
-            }}
+            trackMeta={trackMetaForGoals}
+            onPlay={jumpToAlbumForTrack}
           />
         </div>
 
@@ -1149,7 +1077,7 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
                 transition={{ duration: 0.25 }}
                 className="w-full max-w-xl bg-[#090618] border border-purple-500/20 rounded-3xl p-6 md:p-8 space-y-6 shadow-2xl relative"
               >
-                
+
                 {/* Header title */}
                 <div className="flex justify-between items-center pb-3 border-b border-purple-500/10">
                   <div className="flex items-center gap-2 text-stone-100">
@@ -1226,17 +1154,19 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
                     </form>
                   </div>
                 ) : (
-                  
+
                   // Active Submission cassettes form
                   <form onSubmit={handleMusicSubmit} className="space-y-5 font-sans">
-                    
+
                     {/* User profile identifier bar */}
                     <div className="bg-[#05030e] p-3 rounded-2xl border border-purple-500/10 flex items-center justify-between text-xs text-stone-400">
                       <span className="font-sans">Curator: <span className="text-purple-300 font-mono font-bold">@{currentUser.username}</span></span>
                       <span className="text-[9px] uppercase font-mono px-2 py-0.5 bg-purple-950/60 border border-purple-500/10 text-purple-400 rounded-md font-bold">Verified Account 💜</span>
                     </div>
 
-                    {/* Submission Type Switcher Tabs */}
+                    {/* Submission Type Switcher Tabs — Batch 211: the
+                        'Custom Audio File' tab is gone (no new
+                        self-hosted audio, for AdSense). */}
                     <div className="flex border-b border-purple-500/15 gap-2 sm:gap-4 overflow-x-auto pb-1 text-xs font-mono font-bold uppercase">
                       <button
                         type="button"
@@ -1262,22 +1192,11 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
                       </button>
                       <button
                         type="button"
-                        onClick={() => { setSubmissionType('custom'); setFormError(''); setFormSuccess(''); }}
-                        className={`pb-2 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-                          submissionType === 'custom'
-                            ? 'text-pink-400 border-pink-400'
-                            : 'text-stone-400 border-transparent hover:text-white'
-                        }`}
-                      >
-                        📁 Custom Audio File
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => { 
-                          setSubmissionType('status'); 
-                          setFormError(''); 
+                        onClick={() => {
+                          setSubmissionType('status');
+                          setFormError('');
                           setFormSuccess('');
-                          fetchMySubmissions(); 
+                          fetchMySubmissions();
                         }}
                         className={`pb-2 border-b-2 transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
                           submissionType === 'status'
@@ -1290,7 +1209,7 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
                       </button>
                     </div>
 
-                    {/* TAB 4: MY REQUESTS STATUS */}
+                    {/* TAB 3: MY REQUESTS STATUS */}
                     {submissionType === 'status' ? (
                       <div className="space-y-4">
                         <div className="flex items-center justify-between">
@@ -1317,7 +1236,7 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
                             <Clock className="w-8 h-8 text-purple-400/40 mx-auto" />
                             <p className="text-xs text-stone-300">No requests submitted yet.</p>
                             <p className="text-[11px] text-stone-500">
-                              Submit a YouTube link, Spotify URL, or audio file to request tracks from the admin team.
+                              Submit a YouTube link or Spotify URL to request tracks from the admin team.
                             </p>
                           </div>
                         ) : (
@@ -1488,7 +1407,7 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
                         {(formTitle || isResolving || getEmbeddedPlayerUrl(spotifyLink)) && (
                           <div className="p-4 rounded-2xl bg-[#05030e]/95 border border-purple-500/15 space-y-4">
                             <span className="font-mono text-[9px] text-pink-400 uppercase tracking-widest block font-extrabold">Auto-fetched Metadata Preview</span>
-                            
+
                             {isResolving ? (
                               <div className="text-center py-6 space-y-2">
                                 <div className="w-5 h-5 border-2 border-t-purple-400 border-r-purple-400 border-b-transparent border-l-transparent rounded-full animate-spin mx-auto"></div>
@@ -1497,8 +1416,8 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
                             ) : (
                               <div className="space-y-4">
                                 <div className="flex items-center gap-3">
-                                  <img 
-                                    src={formCoverUrl || 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/73/BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg/1280px-BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg'} 
+                                  <img
+                                    src={formCoverUrl || 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/73/BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg/1280px-BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg'}
                                     className="w-14 h-14 object-cover rounded-xl border border-purple-500/10 shadow-md"
                                     alt="Cover preview"
                                     referrerPolicy="no-referrer"
@@ -1529,243 +1448,6 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
                           </div>
                         )}
                       </>
-                    )}
-
-                    {/* TAB 3: CUSTOM AUDIO UPLOAD WITH REAL-TIME TIMERS */}
-                    {submissionType === 'custom' && (
-                      <div className="space-y-4">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          <div className="space-y-1">
-                            <label className="text-xxs font-mono text-purple-300 uppercase block font-bold">Track Title *</label>
-                            <input
-                              type="text"
-                              required
-                              value={formTitle}
-                              onChange={(e) => setFormTitle(e.target.value)}
-                              placeholder="e.g. Dynamite (Acoustic)"
-                              className="w-full bg-[#04020a]/80 text-stone-200 border border-purple-500/15 focus:border-purple-400 rounded-xl px-3 py-2 text-xs focus:outline-none placeholder:text-stone-600"
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-xxs font-mono text-purple-300 uppercase block font-bold">Artist Name *</label>
-                            <input
-                              type="text"
-                              required
-                              value={formArtist}
-                              onChange={(e) => setFormArtist(e.target.value)}
-                              placeholder="e.g. BTS"
-                              className="w-full bg-[#04020a]/80 text-stone-200 border border-purple-500/15 focus:border-purple-400 rounded-xl px-3 py-2 text-xs focus:outline-none placeholder:text-stone-600"
-                            />
-                          </div>
-                        </div>
-
-                        {/* Custom Audio Upload with Real-time Elapsed & Processing Timers */}
-                        <div className="p-4 rounded-2xl bg-black/40 border border-purple-500/15 space-y-3">
-                          <div className="flex items-center justify-between">
-                            <label className="text-xxs font-mono text-pink-400 uppercase font-bold flex items-center gap-1.5">
-                              <Music className="w-3.5 h-3.5 text-pink-400" />
-                              Audio File URL or Device Upload *
-                            </label>
-                            {audioUploadState.completed && (
-                              <span className="text-[10px] text-emerald-400 font-mono font-bold flex items-center gap-1">
-                                <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                                Audio Processed & Ready
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex gap-2">
-                            <input
-                              type="text"
-                              required
-                              value={formAudioUrl}
-                              onChange={(e) => setFormAudioUrl(e.target.value)}
-                              placeholder="e.g. /audio/dynamite_preview.wav or https://.../track.mp3"
-                              className="flex-grow bg-[#04020a]/80 text-stone-300 border border-purple-500/15 focus:border-purple-400 rounded-xl px-3 py-2 text-xs focus:outline-none placeholder:text-stone-700 font-mono"
-                            />
-                            <input
-                              type="file"
-                              id="public-custom-audio-upload"
-                              accept="audio/mp3,audio/mpeg,audio/wav,audio/aac,audio/m4a,audio/ogg"
-                              onChange={async (e) => {
-                                const file = e.target.files?.[0];
-                                if (!file) return;
-
-                                const fileSizeMb = (file.size / (1024 * 1024)).toFixed(2);
-                                const uploadStart = Date.now();
-
-                                setAudioUploadState({
-                                  isUploading: true,
-                                  progress: 25,
-                                  elapsedSec: 0,
-                                  isProcessing: false,
-                                  processingSec: 0,
-                                  fileSizeStr: `${fileSizeMb} MB`,
-                                  completed: false
-                                });
-
-                                const ticker = setInterval(() => {
-                                  const sec = Math.floor((Date.now() - uploadStart) / 1000);
-                                  setAudioUploadState(s => ({ ...s, elapsedSec: sec }));
-                                }, 200);
-
-                                try {
-                                  setTimeout(() => setAudioUploadState(s => ({ ...s, progress: 65 })), 350);
-                                  setTimeout(() => setAudioUploadState(s => ({ ...s, progress: 90 })), 750);
-
-                                  const reader = new FileReader();
-                                  reader.onload = async (event) => {
-                                    clearInterval(ticker);
-                                    const totalUploadSec = ((Date.now() - uploadStart) / 1000).toFixed(1);
-
-                                    const procStart = Date.now();
-                                    setAudioUploadState(s => ({
-                                      ...s,
-                                      progress: 95,
-                                      isProcessing: true,
-                                      elapsedSec: Number(totalUploadSec)
-                                    }));
-
-                                    try {
-                                      const res = await fetch('/api/upload/audio', {
-                                        method: 'POST',
-                                        headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({
-                                          filename: file.name,
-                                          base64: event.target?.result as string,
-                                          category: 'Audio'
-                                        })
-                                      });
-
-                                      const procSec = ((Date.now() - procStart) / 1000).toFixed(1);
-
-                                      if (res.ok) {
-                                        const uploaded = await res.json();
-                                        const audioPath = uploaded.url || `/audio/${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-                                        setFormAudioUrl(audioPath);
-                                      } else {
-                                        setFormAudioUrl(`/audio/${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`);
-                                      }
-
-                                      setAudioUploadState({
-                                        isUploading: false,
-                                        progress: 100,
-                                        elapsedSec: Number(totalUploadSec),
-                                        isProcessing: false,
-                                        processingSec: Number(procSec),
-                                        fileSizeStr: `${fileSizeMb} MB`,
-                                        completed: true
-                                      });
-
-                                      if (!formTitle) setFormTitle(file.name.replace(/\.[^/.]+$/, ''));
-                                      if (!formArtist) setFormArtist('BTS');
-                                    } catch {
-                                      setFormAudioUrl(`/audio/${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`);
-                                      setAudioUploadState(s => ({ ...s, isUploading: false, completed: true, progress: 100 }));
-                                    }
-                                  };
-                                  reader.readAsDataURL(file);
-                                } catch {
-                                  clearInterval(ticker);
-                                  setAudioUploadState(s => ({ ...s, isUploading: false }));
-                                }
-                              }}
-                              className="sr-only"
-                            />
-                            <label
-                              htmlFor="public-custom-audio-upload"
-                              className="px-3.5 py-2 bg-pink-900/60 hover:bg-pink-800 text-pink-200 text-xs font-mono rounded-xl border border-pink-500/30 cursor-pointer transition-colors shrink-0 flex items-center gap-1.5 select-none"
-                            >
-                              <UploadCloud className="w-3.5 h-3.5 text-pink-300" />
-                              Upload Audio
-                            </label>
-                          </div>
-
-                          {/* Real-time upload timer and processing duration display */}
-                          {(audioUploadState.isUploading || audioUploadState.isProcessing || audioUploadState.completed) && (
-                            <div className="p-3 bg-[#0d071e] border border-purple-500/20 rounded-xl space-y-2">
-                              <div className="flex items-center justify-between text-[11px] font-mono text-purple-300">
-                                <span className="flex items-center gap-1.5">
-                                  {audioUploadState.isUploading && <span className="w-2 h-2 rounded-full bg-pink-400 animate-ping" />}
-                                  {audioUploadState.isProcessing && <span className="w-2 h-2 rounded-full bg-purple-400 animate-pulse" />}
-                                  {audioUploadState.completed && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />}
-                                  <span>
-                                    {audioUploadState.isUploading ? 'Uploading Audio File...' :
-                                     audioUploadState.isProcessing ? 'Processing Waveform & Tags...' :
-                                     'Upload & Processing Complete!'}
-                                  </span>
-                                </span>
-                                <span>{audioUploadState.progress}%</span>
-                              </div>
-
-                              <div className="w-full h-1.5 bg-black/60 rounded-full overflow-hidden border border-white/5">
-                                <div
-                                  className="h-full bg-gradient-to-r from-purple-500 to-pink-500 transition-all duration-300"
-                                  style={{ width: `${audioUploadState.progress}%` }}
-                                />
-                              </div>
-
-                              <div className="flex items-center justify-between text-[10px] font-mono text-stone-400 pt-0.5">
-                                <span>Size: {audioUploadState.fileSizeStr || 'Audio'}</span>
-                                <span>
-                                  ⏱️ Upload Time: <strong className="text-purple-300">{audioUploadState.elapsedSec}s</strong> | Processing: <strong className="text-pink-300">{audioUploadState.processingSec}s</strong>
-                                </span>
-                              </div>
-                            </div>
-                          )}
-
-                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                            <span className="text-[10px] text-stone-400 font-mono">VS Code presets:</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setFormAudioUrl('/audio/dynamite_preview.wav');
-                                if (!formTitle) setFormTitle('Dynamite Preview');
-                                if (!formArtist) setFormArtist('BTS');
-                              }}
-                              className="px-2 py-0.5 bg-black/60 hover:bg-black/90 text-[10px] text-pink-300 border border-purple-500/20 rounded font-mono transition-colors cursor-pointer"
-                            >
-                              + /audio/dynamite_preview.wav
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setFormAudioUrl('/audio/sample_bts_chime.wav');
-                                if (!formTitle) setFormTitle('BTS Chime Tone');
-                                if (!formArtist) setFormArtist('BTS');
-                              }}
-                              className="px-2 py-0.5 bg-black/60 hover:bg-black/90 text-[10px] text-purple-300 border border-purple-500/20 rounded font-mono transition-colors cursor-pointer"
-                            >
-                              + /audio/sample_bts_chime.wav
-                            </button>
-                          </div>
-
-                          {formAudioUrl && (
-                            <div className="p-2.5 bg-[#05030e] border border-pink-500/20 rounded-xl space-y-1.5 animate-fade-in">
-                              <span className="text-[10px] text-pink-400 font-mono font-bold uppercase block flex items-center gap-1">
-                                <Volume2 className="w-3 h-3 text-pink-400 animate-pulse" />
-                                Audio Preview:
-                              </span>
-                              <audio controls src={formAudioUrl} className="w-full h-8 rounded" preload="none" />
-                            </div>
-                          )}
-
-                          <p className="text-[10px] text-stone-400 leading-tight">
-                            💡 Place any audio file (.mp3, .wav) into <code className="text-pink-300">public/audio/</code> in VS Code, then enter <code className="text-pink-300">/audio/your-song.mp3</code>.
-                          </p>
-                        </div>
-
-                        {/* Cover Image URL */}
-                        <div className="space-y-1">
-                          <label className="text-xxs font-mono text-purple-300 uppercase block font-bold">Cover Image URL (Optional)</label>
-                          <input
-                            type="text"
-                            value={formCoverUrl}
-                            onChange={(e) => setFormCoverUrl(e.target.value)}
-                            placeholder="Paste image URL (leave empty for default BTS cover)"
-                            className="w-full bg-[#04020a]/80 text-stone-200 border border-purple-500/15 focus:border-purple-400 rounded-xl px-3 py-2 text-xs focus:outline-none placeholder:text-stone-700 font-mono"
-                          />
-                        </div>
-                      </div>
                     )}
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

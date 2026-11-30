@@ -125,6 +125,7 @@ export interface DiscographyEntry {
   coverUrl?: string; // Batch 168 — the album's own cover art, shown as the vinyl disc's round label
   spotifyUrl?: string; // Batch 169 — the album's Spotify page; the whole card links to it
   discColor?: string; // Batch 171 — the vinyl disc's base colour, matched to the album's own cover art (hex, e.g. '#3b5bdb'); the light/dark shades are derived from it
+  tracks?: string[]; // Batch 211 — the album's tracklist (titles only, no lyrics). The Music tab shows these; entries seeded from code use ALBUM_TRACKLISTS by id, admin-added releases carry their own list here (one track per line in the Admin Panel).
 }
 
 // Batch 160 — group awards (admin-editable, stored in the published
