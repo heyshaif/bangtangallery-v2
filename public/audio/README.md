@@ -1,12 +1,10 @@
 # Custom Music Directory for BANGTAN GALLERY
 
-You can add any custom audio files (.mp3, .wav, .m4a, .aac, .ogg) in this folder directly using VS Code!
-
-## How to use in VS Code:
-1. Place your audio files here in `public/audio/` (e.g., `public/audio/dynamite.mp3`, `public/audio/spring_day.mp3`).
-2. In the Admin Panel (Music tab) or in `src/data/btsData.ts`, set the **Audio URL** to:
-   `/audio/dynamite.mp3`
-   or
-   `/audio/spring_day.mp3`
-3. Click **Publish Live Instantly** in the Admin Panel or refresh the website.
-4. Your custom audio will play smoothly through the music player!
+## Batch 212 (2026-11-30) — DO NOT ADD AUDIO FILES HERE
+All self-hosted audio was removed from this site for AdSense (hosted
+copyrighted songs + lyrics get the site rejected). Music now plays only
+from Spotify embeds on the Music page, and the ARMY Bomb is a silent
+light. Do NOT put .mp3/.wav/.m4a files back in this folder — the
+18 removed files are backed up at
+`~/workspace/goals/bangtan-gallery-live-site-fixes-and-deployment/hidden_files/audio-backup-2026-11-30/`
+(see CLEANUP_NOTES.md Batch 212 for the restore path).

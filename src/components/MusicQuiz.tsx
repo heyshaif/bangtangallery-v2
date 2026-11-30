@@ -1,13 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useAudioPlayer } from '../context/AudioPlayerContext';
+import { DISCOGRAPHY_ENTRIES } from '../data/discography';
+import { ALBUM_TRACKLISTS } from '../data/albumTracklists';
 
-// Batch 72 — BTS Music Quiz.
-// Questions are generated automatically from the site's own tracks and
-// lyrics (audio clips use the tracks' self-hosted audio; lyric questions
-// use whichever lyric versions the track has). No database writes: the
-// player profile, best score and settings live only in this browser's
-// localStorage, so the game costs no Firestore quota and adds no load
-// for visitors who never open it (it ships inside the lazy Music chunk).
+// Batch 72 — BTS Music Quiz. Batch 212 — the quiz no longer uses
+// audio clips or lyrics (no self-hosted audio or lyrics are left on
+// the site, for AdSense). Questions are now built from the discography
+// data (albums, years, title tracks, covers) — all from verified
+// Spotify tracklists. No database writes: the player profile, best
+// score and settings live only in this browser's localStorage, so the
+// game costs no Firestore quota and adds no load for visitors who
+// never open it (it ships inside the lazy Music chunk).
 
 const MEMBER_EMOJIS = [
   { id: 'rm', name: 'RM', emoji: '🐨' },
@@ -21,18 +23,8 @@ const MEMBER_EMOJIS = [
 
 const ROUNDS = 10;
 const QUESTION_SECONDS = 15;
-const CLIP_SECONDS = 10;
 const PROFILE_KEY = 'bts_quiz_profile';
 const BEST_KEY = 'bts_quiz_best';
-
-interface QuizTrack {
-  id: string;
-  title: string;
-  audioUrl?: string;
-  lyrics?: string;
-  lyricsKo?: string;
-  lyricsEn?: string;
-}
 
 interface Profile {
   username: string;
@@ -41,12 +33,10 @@ interface Profile {
 }
 
 interface Question {
-  kind: 'audio' | 'lyric' | 'nextline' | 'matchline';
+  kind: 'album' | 'year' | 'titleTrack' | 'cover';
   headline: string;
   prompt?: string;
-  audioUrl?: string;
-  el?: HTMLAudioElement | null;
-  startPos?: number;
+  coverUrl?: string;
   options: string[];
   correctIndex: number;
   trackTitle: string;
@@ -61,43 +51,34 @@ const shuffle = <T,>(arr: T[]): T[] => {
   return a;
 };
 
-const cleanLine = (raw: string) =>
-  raw.replace(/^\[\d{1,2}:\d{2}(\.\d+)?\]/, '').trim();
-
-const lyricLinesOf = (t: QuizTrack): string[] => {
-  const out: string[] = [];
-  for (const tx of [t.lyrics, t.lyricsKo, t.lyricsEn]) {
-    if (!tx) continue;
-    for (const raw of tx.split('\n')) {
-      const line = cleanLine(raw);
-      if (line.length >= 8) out.push(line);
-    }
-  }
-  return [...new Set(out)];
-};
-
-const lyricPairsOf = (t: QuizTrack): [string, string][] => {
-  const pairs: [string, string][] = [];
-  for (const tx of [t.lyrics, t.lyricsKo, t.lyricsEn]) {
-    if (!tx) continue;
-    const lines = tx.split('\n').map(cleanLine).filter((l) => l.length >= 8);
-    for (let i = 0; i + 1 < lines.length; i++) pairs.push([lines[i], lines[i + 1]]);
-  }
-  return pairs;
-};
+// Batch 212 — question pools built from the discography data
+// (verified Spotify tracklists): no audio clips, no lyrics.
+interface AlbumPoolEntry {
+  id: string;
+  title: string;
+  year: string;
+  titleTrack: string;
+  coverUrl: string;
+  tracks: string[];
+}
+const ALBUM_POOL: AlbumPoolEntry[] = DISCOGRAPHY_ENTRIES.map((a) => ({
+  id: a.id,
+  title: a.title,
+  year: (a.releaseDate || '').slice(0, 4),
+  titleTrack: a.titleTrack || '',
+  coverUrl: a.coverUrl || '',
+  tracks: a.tracks?.length ? a.tracks : (ALBUM_TRACKLISTS[a.id] || []),
+})).filter((a) => a.year && a.tracks.length > 0);
+const SONG_POOL: { song: string; album: AlbumPoolEntry }[] = ALBUM_POOL.flatMap((a) =>
+  a.tracks.map((song) => ({ song, album: a }))
+);
+const YEAR_POOL: string[] = [...new Set(ALBUM_POOL.map((a) => a.year))];
 
 export default function MusicQuiz({
-  tracks,
-  audioEnabled,
-  lyricsEnabled,
   onClose
 }: {
-  tracks: QuizTrack[];
-  audioEnabled: boolean;
-  lyricsEnabled: boolean;
   onClose: () => void;
 }) {
-  const { isPlaying, togglePlay } = useAudioPlayer();
 
   const [profile, setProfile] = useState<Profile | null>(() => {
     try {
@@ -125,7 +106,6 @@ export default function MusicQuiz({
   const [lastGain, setLastGain] = useState(0);
   const [scoreUi, setScoreUi] = useState(0);
   const [streakUi, setStreakUi] = useState(0);
-  const [clipPlaying, setClipPlaying] = useState(false);
   const [best, setBest] = useState<number>(() => {
     const b = parseInt(localStorage.getItem(BEST_KEY) || '0', 10);
     return Number.isFinite(b) ? b : 0;
@@ -161,8 +141,6 @@ export default function MusicQuiz({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const clipTimerRef = useRef<any>(null);
   const answeredRef = useRef(false);
   const timeLeftRef = useRef(QUESTION_SECONDS);
   const statsRef = useRef({ score: 0, streak: 0, correct: 0 });
@@ -170,252 +148,88 @@ export default function MusicQuiz({
 
   const current = questions[qIndex] as Question | undefined;
 
-  const clipWatchRef = useRef<any>(null);
-
-  // Batch 85 — bulletproof clip stop. The old version paused only
-  // from a setTimeout started inside loadedmetadata; on the owner's
-  // phone the seek/metadata dance with the .m4a files let songs run
-  // to the end and leak into the next question. Now the element is
-  // fully torn down (pause + src removed) and a watcher interval
-  // enforces the 10-second window by playback position AND by
-  // wall-clock, whichever comes first.
-  const stopClip = () => {
-    if (clipTimerRef.current) clearTimeout(clipTimerRef.current);
-    if (clipWatchRef.current) clearInterval(clipWatchRef.current);
-    clipTimerRef.current = null;
-    clipWatchRef.current = null;
-    if (audioRef.current) {
-      const a = audioRef.current;
-      audioRef.current = null;
-      const aq = (a as any)._q as Question | undefined;
-      if (aq && aq.el === a) aq.el = null;
-      try {
-        a.pause();
-        a.removeAttribute('src');
-        a.load();
-      } catch {
-        /* noop */
-      }
-    }
-    setClipPlaying(false);
-  };
-
-  useEffect(() => {
-    return () => stopClip();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Batch 101 — lag fix. Batch 85's engine built a brand-new
-  // Audio element on every tap, so each play/replay re-downloaded
-  // the .m4a and re-seeked before any sound came out (the owner's
-  // "on hote deri, off o same"). Now every audio question gets
-  // ONE element, preloaded in startGame, and the big button is a
-  // real toggle: pause is instant and keeps the buffer, replay
-  // seeks back on the SAME element. stopClip (answer / next
-  // question / unmount) remains the hard teardown, so a clip can
-  // still never leak into the next question.
-  const startWatch = (a: HTMLAudioElement, q: Question) => {
-    if (clipWatchRef.current) clearInterval(clipWatchRef.current);
-    if (clipTimerRef.current) clearTimeout(clipTimerRef.current);
-    const startPos = q.startPos ?? 0;
-    const elapsed = Math.max(0, a.currentTime - startPos);
-    const startedAt = Date.now() - elapsed * 1000;
-    const finish = () => {
-      try {
-        a.pause();
-      } catch {
-        /* noop */
-      }
-      if (clipWatchRef.current) clearInterval(clipWatchRef.current);
-      if (clipTimerRef.current) clearTimeout(clipTimerRef.current);
-      clipWatchRef.current = null;
-      clipTimerRef.current = null;
-      try {
-        a.currentTime = startPos;
-      } catch {
-        /* noop */
-      }
-      setClipPlaying(false);
-    };
-    (a as any)._finish = finish;
-    clipWatchRef.current = setInterval(() => {
-      const posLimit = a.currentTime >= startPos + CLIP_SECONDS;
-      const wallLimit = Date.now() - startedAt >= (CLIP_SECONDS + 2) * 1000;
-      if (posLimit || wallLimit) finish();
-    }, 250);
-    clipTimerRef.current = setTimeout(finish, Math.max(1500, (CLIP_SECONDS + 4 - elapsed) * 1000));
-  };
-
-  const wireClip = (a: HTMLAudioElement, q: Question) => {
-    if ((a as any)._wired) return;
-    (a as any)._wired = true;
-    (a as any)._q = q;
-    const seekOnce = () => {
-      if (q.startPos !== undefined) return;
-      const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : 30;
-      const maxStart = Math.max(1, dur - CLIP_SECONDS - 2);
-      q.startPos = Math.min(maxStart, 3 + Math.random() * Math.max(1, maxStart - 3));
-      try {
-        a.currentTime = q.startPos;
-      } catch {
-        /* noop */
-      }
-    };
-    if (a.readyState >= 1) seekOnce();
-    else a.addEventListener('loadedmetadata', seekOnce);
-    a.addEventListener('ended', () => {
-      if ((a as any)._finish) (a as any)._finish();
-    });
-    a.addEventListener('playing', () => {
-      if (audioRef.current === a) setClipPlaying(true);
-    });
-    a.addEventListener('pause', () => {
-      if (audioRef.current === a) setClipPlaying(false);
-    });
-    a.addEventListener('error', () => {
-      if (audioRef.current === a) setClipPlaying(false);
-    });
-  };
-
-  const playClip = (q: Question) => {
-    if (!q.audioUrl) return;
-    let a = q.el ?? null;
-    if (!a || a.error || !a.src) {
-      a = new Audio(q.audioUrl);
-      a.preload = 'auto';
-      q.el = a;
-    }
-    if (audioRef.current && audioRef.current !== a) stopClip();
-    audioRef.current = a;
-    a.volume = 0.9;
-    wireClip(a, q);
-    const startPos = q.startPos ?? 0;
-    if (a.currentTime < startPos || a.currentTime >= startPos + CLIP_SECONDS) {
-      try {
-        a.currentTime = startPos;
-      } catch {
-        /* metadata may not be ready; seekOnce handles it */
-      }
-    }
-    startWatch(a, q);
-    setClipPlaying(true);
-    a.play().catch(() => setClipPlaying(false));
-  };
-
-  const pauseClip = () => {
-    const a = audioRef.current;
-    if (a) {
-      try {
-        a.pause();
-      } catch {
-        /* noop */
-      }
-    }
-    if (clipWatchRef.current) clearInterval(clipWatchRef.current);
-    if (clipTimerRef.current) clearTimeout(clipTimerRef.current);
-    clipWatchRef.current = null;
-    clipTimerRef.current = null;
-    setClipPlaying(false);
-  };
-
-  const toggleClip = (q: Question) => {
-    const a = audioRef.current;
-    if (a && a === q.el && !a.paused) {
-      pauseClip();
-      return;
-    }
-    playClip(q);
-  };
-
   // ---------- question generation ----------
 
-  const titleOptions = (target: QuizTrack): { options: string[]; correctIndex: number } => {
-    const others = shuffle(tracks.filter((t) => t.title !== target.title).map((t) => t.title));
-    const opts = shuffle([target.title, ...[...new Set(others)].slice(0, 3)]);
-    return { options: opts, correctIndex: opts.indexOf(target.title) };
+  // ---------- question generation (Batch 212) ----------
+  // No audio clips, no lyrics — everything comes from the
+  // discography: which album a song is from, which year an album
+  // came out, an album's title track, and album covers.
+
+  const pickOthers = (pool: string[], correct: string, n: number): string[] => {
+    const others = shuffle(pool.filter((x) => x !== correct));
+    return [...new Set(others)].slice(0, n);
   };
 
   const buildQuestions = (): Question[] => {
     const qs: Question[] = [];
-    const audioPool = shuffle(tracks.filter((t) => t.audioUrl && String(t.audioUrl).trim() !== ''));
-    const lyricPool = shuffle(tracks.filter((t) => lyricLinesOf(t).length >= 4));
-
-    let pattern: string[] = [];
-    if (audioEnabled && lyricsEnabled) {
-      pattern = ['audio', 'lyric', 'audio', 'nextline', 'matchline', 'audio', 'lyric', 'nextline', 'audio', 'matchline'];
-    } else if (audioEnabled) {
-      pattern = Array(ROUNDS).fill('audio');
-    } else if (lyricsEnabled) {
-      pattern = ['lyric', 'nextline', 'matchline', 'lyric', 'nextline', 'matchline', 'lyric', 'nextline', 'matchline', 'lyric'];
-    }
-
-    let ai = 0;
-    let li = 0;
+    const pattern = shuffle([
+      'album', 'year', 'titleTrack', 'cover',
+      'album', 'year', 'titleTrack', 'cover',
+      'album', 'year',
+    ]);
     for (const kind of pattern) {
       if (qs.length >= ROUNDS) break;
-      if (kind === 'audio') {
-        if (audioPool.length === 0) continue;
-        const t = audioPool[ai++ % audioPool.length];
-        const { options, correctIndex } = titleOptions(t);
-        if (options.length < 2) continue;
+      if (kind === 'album') {
+        const pick = SONG_POOL[Math.floor(Math.random() * SONG_POOL.length)];
+        if (!pick) continue;
+        const others = pickOthers(ALBUM_POOL.map((a) => a.title), pick.album.title, 3);
+        if (others.length < 3) continue;
+        const options = shuffle([pick.album.title, ...others]);
         qs.push({
-          kind: 'audio',
-          headline: '🎧 Listen — which song is this?',
-          audioUrl: t.audioUrl,
+          kind: 'album',
+          headline: '🎵 Which album is this song from?',
+          prompt: pick.song,
           options,
-          correctIndex,
-          trackTitle: t.title
+          correctIndex: options.indexOf(pick.album.title),
+          trackTitle: pick.song,
+        });
+      } else if (kind === 'year') {
+        const album = ALBUM_POOL[Math.floor(Math.random() * ALBUM_POOL.length)];
+        if (!album) continue;
+        const others = pickOthers(YEAR_POOL, album.year, 3);
+        if (others.length < 3) continue;
+        const options = shuffle([album.year, ...others]);
+        qs.push({
+          kind: 'year',
+          headline: '📅 Which year was this album released?',
+          prompt: album.title,
+          options,
+          correctIndex: options.indexOf(album.year),
+          trackTitle: album.title,
+        });
+      } else if (kind === 'titleTrack') {
+        const candidates = ALBUM_POOL.filter(
+          (a) => a.titleTrack && a.tracks.includes(a.titleTrack) && a.tracks.length >= 4
+        );
+        const album = candidates[Math.floor(Math.random() * candidates.length)];
+        if (!album) continue;
+        const others = pickOthers(album.tracks, album.titleTrack, 3);
+        if (others.length < 3) continue;
+        const options = shuffle([album.titleTrack, ...others]);
+        qs.push({
+          kind: 'titleTrack',
+          headline: `⭐ Which is the title track of “${album.title}”?`,
+          prompt: album.title,
+          options,
+          correctIndex: options.indexOf(album.titleTrack),
+          trackTitle: album.titleTrack,
         });
       } else {
-        if (lyricPool.length === 0) continue;
-        const t = lyricPool[li++ % lyricPool.length];
-        if (kind === 'lyric') {
-          const lines = lyricLinesOf(t);
-          const line = lines[Math.floor(Math.random() * lines.length)];
-          const { options, correctIndex } = titleOptions(t);
-          if (options.length < 2) continue;
-          qs.push({
-            kind: 'lyric',
-            headline: '📜 Which song is this lyric from?',
-            prompt: line,
-            options,
-            correctIndex,
-            trackTitle: t.title
-          });
-        } else if (kind === 'nextline') {
-          const pairs = lyricPairsOf(t);
-          if (pairs.length === 0) continue;
-          const [first, next] = pairs[Math.floor(Math.random() * pairs.length)];
-          const distractors = shuffle(
-            lyricPool.filter((x) => x.id !== t.id).flatMap((x) => lyricLinesOf(x))
-          ).filter((l) => l !== next).slice(0, 3);
-          if (distractors.length < 3) continue;
-          const options = shuffle([next, ...distractors]);
-          qs.push({
-            kind: 'nextline',
-            headline: '➡️ What line comes next?',
-            prompt: first,
-            options,
-            correctIndex: options.indexOf(next),
-            trackTitle: t.title
-          });
-        } else {
-          // matchline: given the song title, pick a line that belongs to it
-          const lines = lyricLinesOf(t);
-          const mine = lines[Math.floor(Math.random() * lines.length)];
-          const distractors = shuffle(
-            lyricPool.filter((x) => x.id !== t.id).flatMap((x) => lyricLinesOf(x))
-          ).filter((l) => l !== mine).slice(0, 3);
-          if (distractors.length < 3) continue;
-          const options = shuffle([mine, ...distractors]);
-          qs.push({
-            kind: 'matchline',
-            headline: `🎵 Which of these lines is from “${t.title}”?`,
-            options,
-            correctIndex: options.indexOf(mine),
-            trackTitle: t.title
-          });
-        }
+        // cover
+        const candidates = ALBUM_POOL.filter((a) => a.coverUrl);
+        const album = candidates[Math.floor(Math.random() * candidates.length)];
+        if (!album) continue;
+        const others = pickOthers(ALBUM_POOL.map((a) => a.title), album.title, 3);
+        if (others.length < 3) continue;
+        const options = shuffle([album.title, ...others]);
+        qs.push({
+          kind: 'cover',
+          headline: '💿 Which album is this cover?',
+          coverUrl: album.coverUrl,
+          options,
+          correctIndex: options.indexOf(album.title),
+          trackTitle: album.title,
+        });
       }
     }
     return qs;
@@ -424,23 +238,7 @@ export default function MusicQuiz({
   // ---------- game flow ----------
 
   const startGame = () => {
-    if (isPlaying) togglePlay(); // keep the main player quiet during clips
     const qs = buildQuestions();
-    // Batch 101: pre-buffer every audio clip NOW (right after the
-    // Start tap, a real user gesture) so pressing play on any
-    // round is instant instead of a fresh download + seek.
-    qs.forEach((q) => {
-      if (q.kind === 'audio' && q.audioUrl && !q.el) {
-        try {
-          const el = new Audio(q.audioUrl);
-          el.preload = 'auto';
-          el.volume = 0.9;
-          q.el = el;
-        } catch {
-          /* playClip creates it on demand */
-        }
-      }
-    });
     if (qs.length < 3) return;
     statsRef.current = { score: 0, streak: 0, correct: 0 };
     setScoreUi(0);
@@ -454,7 +252,6 @@ export default function MusicQuiz({
   const doAnswer = (choice: number) => {
     if (answeredRef.current || !current) return;
     answeredRef.current = true;
-    stopClip();
     const isCorrect = choice === current.correctIndex;
     let gain = 0;
     if (isCorrect) {
@@ -531,7 +328,6 @@ export default function MusicQuiz({
     setSelected(null);
     setLastGain(0);
     setTimeLeft(QUESTION_SECONDS);
-    if (current.kind === 'audio') playClip(current);
     const iv = setInterval(() => {
       setTimeLeft((prev) => {
         if (answeredRef.current) return prev;
@@ -546,7 +342,6 @@ export default function MusicQuiz({
     }, 100);
     return () => {
       clearInterval(iv);
-      stopClip();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, qIndex]);
@@ -655,7 +450,6 @@ export default function MusicQuiz({
         <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-white">🎮 BTS Music Quiz</h2>
         <button
           onClick={() => {
-            stopClip();
             onClose();
           }}
           className="px-3.5 py-2 text-xs font-bold rounded-xl bg-purple-950/50 border border-purple-500/30 text-purple-200 hover:bg-purple-900/50 cursor-pointer"
@@ -752,23 +546,16 @@ export default function MusicQuiz({
           </div>
           <div className="text-xs text-stone-400 space-y-1">
             <p>{ROUNDS} questions — {QUESTION_SECONDS} seconds each.</p>
-            <p>
-              {audioEnabled && '🎧 Guess songs from short clips. '}
-              {lyricsEnabled && '📜 Guess songs from their lyrics.'}
-            </p>
+            <p>🎵 Which album is this song from? 📅 Which year? ⭐ Title tracks &amp; 💿 album covers.</p>
             <p>Right answer: 100 points + speed bonus. 3 in a row: streak bonus 🔥</p>
             <p>🏆 Beat your own best score to enter the Leaderboard below!</p>
           </div>
-          {tracks.length < 4 ? (
-            <p className="text-xs text-amber-300">Songs are still loading — please try again in a moment.</p>
-          ) : (
-            <button
-              onClick={startGame}
-              className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-purple-600 to-pink-600 text-white font-extrabold text-sm tracking-wide hover:opacity-90 cursor-pointer"
-            >
-              ▶ Start Quiz
-            </button>
-          )}
+          <button
+            onClick={startGame}
+            className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-purple-600 to-pink-600 text-white font-extrabold text-sm tracking-wide hover:opacity-90 cursor-pointer"
+          >
+            ▶ Start Quiz
+          </button>
           <button
             onClick={() => setPhase('gate')}
             className="text-xs text-stone-400 hover:text-white underline underline-offset-2 cursor-pointer"
@@ -803,15 +590,13 @@ export default function MusicQuiz({
           <div className="bg-black/30 border border-purple-500/15 rounded-3xl p-5 sm:p-7 space-y-5">
             <h3 className="text-base sm:text-lg font-bold text-white text-center">{current.headline}</h3>
 
-            {current.kind === 'audio' && (
-              <div className="flex flex-col items-center gap-3">
-                <button
-                  onClick={() => toggleClip(current)}
-                  className="w-20 h-20 rounded-full bg-gradient-to-br from-purple-600 to-pink-600 text-white text-3xl flex items-center justify-center shadow-lg shadow-purple-900/50 hover:scale-105 transition-transform cursor-pointer"
-                >
-                  {clipPlaying ? '⏸' : '▶'}
-                </button>
-                <p className="text-[11px] text-stone-400">{clipPlaying ? 'Playing a 10-second clip… tap to pause' : 'Tap to play the clip'}</p>
+            {current.kind === 'cover' && current.coverUrl && (
+              <div className="flex justify-center">
+                <img
+                  src={current.coverUrl}
+                  alt="Album cover"
+                  className="w-36 h-36 rounded-2xl object-cover border border-purple-500/30 shadow-lg shadow-purple-900/40"
+                />
               </div>
             )}
 
@@ -883,7 +668,6 @@ export default function MusicQuiz({
             </button>
             <button
               onClick={() => {
-                stopClip();
                 onClose();
               }}
               className="py-3 rounded-2xl bg-purple-950/50 border border-purple-500/30 text-purple-200 font-bold text-sm hover:bg-purple-900/50 cursor-pointer"

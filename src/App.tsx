@@ -62,9 +62,7 @@ import {
   Radio, Vote, Disc, Ticket, BookMarked, Trophy, PartyPopper, ChevronDown
 } from 'lucide-react';
 import { AudioPlayerProvider, useAudioPlayer } from './context/AudioPlayerContext';
-import GlobalMiniPlayer from './components/GlobalMiniPlayer';
 import MobileTabBar from './components/MobileTabBar'; // Batch 189 — mobile bottom tab bar
-import LyricsViewer from './components/LyricsViewer';
 import BirthdayCountdown from './components/BirthdayCountdown';
 import BirthdayWish from './components/BirthdayWish';
 import InstallApp from './components/InstallApp';
@@ -947,7 +945,7 @@ export function AppContent() {
     const keywordsMap = [
       { keywords: ['home', 'portal', 'main', 'index', 'welcome', 'lounge'], tab: 'Home', title: '🏠 Welcome Home Portal', subtitle: 'BTS Fan Lounge Entrance' },
       { keywords: ['members', 'profiles', 'bts septet', 'rm', 'jin', 'suga', 'j-hope', 'jimin', 'v', 'jungkook', 'names', 'agust', 'hobi', 'rap', 'vocals'], tab: 'Members', title: '👥 BTS Members Profile Directory', subtitle: 'HD portraits, vital bios, quotes & MBTIs' },
-      { keywords: ['music', 'songs', 'albums', 'tracks', 'discography', 'spotify', 'lyrics', 'player', 'proof', 'be', 'golden'], tab: 'Music', title: '💿 Music Discography', subtitle: 'Listen, view tracks, lyrics & streaming lists' },
+      { keywords: ['music', 'songs', 'albums', 'tracks', 'discography', 'spotify', 'lyrics', 'player', 'proof', 'be', 'golden'], tab: 'Music', title: '💿 Music Discography', subtitle: 'Listen, view tracks & streaming lists' },
       { keywords: ['video', 'videos', 'mv', 'youtube', 'clips', 'clips player', 'media', 'theatre', 'watch'], tab: 'Videos', title: '🎥 Video & MV Cinema Portal', subtitle: 'Interactive video portal, embed links & review logs' },
       { keywords: ['concert', 'concerts', 'replay', 'arirang concert', 'stage replay', 'full concert'], tab: 'Concert', title: '🎤 Concert Replay Archive', subtitle: 'Full concert replays — watch & download via Telegram' },
       { keywords: ['gallery', 'photos', 'images', 'artworks', 'visuals', 'pictures', 'stage'], tab: 'Gallery', title: '🖼️ HD Photo Gallery', subtitle: 'Beautiful conceptual photos and stage pictures' },
@@ -1092,9 +1090,6 @@ export function AppContent() {
       return;
     }
     setActiveTab(name);
-    if (name === 'Music') {
-      audioPlayer.startPlayingFirstTime();
-    }
   };
 
   // Close the More dropdown whenever the tab changes from anywhere
@@ -2446,8 +2441,6 @@ export function AppContent() {
               <GamesHub
                 tracks={publishedConfig?.digitalTracks || []}
                 quizEnabled={publishedConfig?.quizEnabled !== false}
-                audioEnabled={publishedConfig?.quizAudioEnabled !== false}
-                lyricsEnabled={publishedConfig?.quizLyricsEnabled !== false}
                 config={publishedConfig}
                 targetUsername={targetUsername}
                 onOpenProfile={() => setProfileOpen(true)}
@@ -2656,16 +2649,12 @@ export function AppContent() {
         hidden={mobileMenuOpen || navHidden}
       />
 
-      <GlobalMiniPlayer 
-        onNavigateToMusic={() => {
-          setSelectedMember(null);
-          setActiveTab('Music');
-        }}
-        activeTab={activeTab}
-      />
-
-      {/* Synced lyrics overlay (opens from the player bar or a track's Lyrics button) */}
-      <LyricsViewer />
+      {/* Batch 212 — the mini player + lyrics overlay are retired:
+          no self-hosted audio is left on the site (AdSense), so
+          there is nothing for the player to play and no lyrics to
+          show. All music plays from Spotify embeds on the Music
+          page. The components stay in the repo for a future
+          restore — see CLEANUP_NOTES.md Batch 212. */}
       <BirthdayWish />
       <ProfilePanel open={profileOpen} onClose={() => setProfileOpen(false)} />
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} initialMode={authMode} startComplete={authComplete} theme={preferences.theme} />

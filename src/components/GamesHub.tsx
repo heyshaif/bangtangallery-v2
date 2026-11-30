@@ -60,7 +60,7 @@ const GAMES: {
     id: 'quiz',
     icon: <Music className="w-7 h-7" />,
     title: 'Music Quiz',
-    blurb: 'Guess songs from clips, lyrics and covers — climb the Top 10 leaderboard.',
+    blurb: 'Guess albums, years and title tracks — climb the Top 10 leaderboard.',
     accent: 'from-purple-600 to-fuchsia-600',
   },
   {
@@ -103,8 +103,6 @@ const GAMES: {
 export default function GamesHub({
   tracks,
   quizEnabled,
-  audioEnabled,
-  lyricsEnabled,
   config,
   targetUsername,
   onOpenProfile,
@@ -113,8 +111,6 @@ export default function GamesHub({
 }: {
   tracks: any[];
   quizEnabled: boolean;
-  audioEnabled: boolean;
-  lyricsEnabled: boolean;
   config: any;
   targetUsername: any;
   onOpenProfile: () => void;
@@ -295,7 +291,7 @@ export default function GamesHub({
           </div>
 
           {view === 'quiz' && (
-            <MusicQuiz tracks={tracks} audioEnabled={audioEnabled} lyricsEnabled={lyricsEnabled} onClose={onCloseQuiz} />
+            <MusicQuiz onClose={onCloseQuiz} />
           )}
           {view === 'memory' && (
             <div className="p-4 sm:p-6 rounded-3xl bg-white/[0.02] border border-white/10">

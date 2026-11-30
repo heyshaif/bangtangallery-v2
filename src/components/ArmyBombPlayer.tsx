@@ -1,18 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAudioPlayer } from '../context/AudioPlayerContext';
 
 /**
  * ARMY Bomb background player (owner feature, 2026-11-05).
  * A floating ARMY Bomb lightstick (the owner's real product photos,
  * background-removed PNGs, both states the exact same canvas size)
- * sits at the bottom-left of the public site. Tapping it plays the
- * owner's supplied "Body to Body" edit audio in the background
- * (looped) and the bomb switches to its lit purple photo with a
- * silhouette glow + expanding light rings. Tapping again turns the
- * song and the light off. No text label anywhere — just the bomb,
- * per the owner's instruction.
- * It never fights the main music player: starting the bomb pauses
- * the main player, and starting a track stops the bomb.
+ * sits at the bottom-left of the public site. Tapping it switches
+ * the bomb to its lit purple photo with a silhouette glow +
+ * expanding light rings. Tapping again turns the light off. No text
+ * label anywhere — just the bomb, per the owner's instruction.
+ * Batch 212 — the bomb is a silent light now: its "Body to Body"
+ * audio file was self-hosted copyrighted audio, removed for
+ * AdSense (the file is backed up for a future restore — see
+ * CLEANUP_NOTES.md Batch 212).
  * Batch 172 — the bomb sits level with the Ko-fi button (owner,
  * 2026-11-19: "coffee button er same borabor"): both are bottom-24
  * (mobile, above the Batch 189 bottom tab bar) / bottom-8 (desktop),
@@ -24,12 +24,9 @@ import { useAudioPlayer } from '../context/AudioPlayerContext';
  * at least 174px in and never reaches the bomb. The move glides
  * (transition-all) instead of jumping.
  */
-const BOMB_AUDIO_SRC = '/audio/army-bomb-body-to-body.mp3';
-
 export default function ArmyBombPlayer() {
-  const { isPlaying, togglePlay, currentTrack, isPlayerOpen } = useAudioPlayer();
+  const { isPlaying, currentTrack, isPlayerOpen } = useAudioPlayer();
   const [bombOn, setBombOn] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
   // Idle fade (owner rule, 2026-11-06): while the bomb is OFF it
   // stays fully visible for 5 seconds, then fades to 40% opacity.
   // Any touch brings it back to full and restarts the 5 seconds.
@@ -48,32 +45,16 @@ export default function ArmyBombPlayer() {
   }, [bombOn, lastTouch]);
 
   const stopBomb = () => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-    }
     setBombOn(false);
   };
 
-  const toggleBomb = async () => {
+  // Batch 212 — silent light toggle (the song file is gone, see above).
+  const toggleBomb = () => {
     if (bombOn) {
       stopBomb();
       return;
     }
-    // Main player yields to the bomb.
-    if (isPlaying) togglePlay();
-    if (!audioRef.current) {
-      const a = new Audio(BOMB_AUDIO_SRC);
-      a.loop = true;
-      a.preload = 'auto';
-      audioRef.current = a;
-    }
-    try {
-      await audioRef.current.play();
-      setBombOn(true);
-    } catch {
-      setBombOn(false);
-    }
+    setBombOn(true);
   };
 
   // A track starting in the main player turns the bomb off.
@@ -86,16 +67,6 @@ export default function ArmyBombPlayer() {
   useEffect(() => {
     const im = new Image();
     im.src = '/images/army-bomb-on.png';
-  }, []);
-
-  // Cleanup on unmount.
-  useEffect(() => {
-    return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
-    };
   }, []);
 
   return (
@@ -116,7 +87,7 @@ export default function ArmyBombPlayer() {
       <button
         type="button"
         onClick={toggleBomb}
-        title={bombOn ? 'ARMY Bomb OFF (stop the song)' : 'ARMY Bomb ON (play Body to Body)'}
+        title={bombOn ? 'ARMY Bomb OFF' : 'ARMY Bomb ON'}
         aria-pressed={bombOn}
         aria-label={bombOn ? 'Turn ARMY Bomb off' : 'Turn ARMY Bomb on'}
         className="relative block cursor-pointer focus:outline-none transition-transform hover:scale-[1.04] active:scale-95"

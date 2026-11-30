@@ -5,7 +5,6 @@
 
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { Album, Track } from '../types';
-import { ALBUMS } from '../data/btsData';
 import { resolvePlayableMediaUrl } from '../utils/mediaStore';
 
 export interface QueueItem {
@@ -57,11 +56,6 @@ interface AudioPlayerContextType {
 
 const AudioPlayerContext = createContext<AudioPlayerContextType | undefined>(undefined);
 
-
-// Flat list of all tracks to build initial default queue
-const ALL_TRACKS: QueueItem[] = ALBUMS.flatMap(album => 
-  album.tracks.map(track => ({ track, album }))
-);
 
 export function AudioPlayerProvider({ children }: { children: React.ReactNode }) {
   const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
@@ -116,67 +110,14 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
       if (audioRef.current) audioRef.current.volume = 0.75;
     }
 
-    // Load initial queue
-    fetch('/api/config/published')
-      .then(res => {
-        if (!res.ok) throw new Error();
-        return res.json();
-      })
-      .then(data => {
-        if (data) {
-          const customTracks: QueueItem[] = Array.isArray(data.albums)
-            ? data.albums.flatMap((album: any) => {
-                const tracksList = Array.isArray(album.tracks) ? album.tracks : [];
-                const visibleTracks = tracksList.filter((t: any) => !t.hidden);
-                return visibleTracks.map((track: any) => ({
-                  track: {
-                    id: track.id || `track-${track.title || Date.now()}`,
-                    title: track.title || 'Untitled Track',
-                    artist: track.artist || album.artist || 'BTS',
-                    duration: track.duration || '3:30',
-                    audioUrl: track.audioUrl || ''
-                  },
-                  album: {
-                    id: album.id || `album-${album.title || Date.now()}`,
-                    title: album.title || 'Custom Album',
-                    artist: album.artist || 'BTS',
-                    year: album.year || '2026',
-                    coverUrl: album.coverUrl || 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/73/BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg/1280px-BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg'
-                  }
-                }));
-              })
-            : [];
-
-          const customDigitalTracks: QueueItem[] = Array.isArray(data.digitalTracks)
-            ? data.digitalTracks.map((track: any) => ({
-                track: {
-                  id: track.id || `track-${track.title || Date.now()}`,
-                  title: track.title || 'Untitled Track',
-                  artist: track.artist || 'BTS',
-                  duration: track.duration || '3:30',
-                  audioUrl: track.audioUrl || ''
-                },
-                album: {
-                  id: track.id + '-album_wrapper',
-                  title: track.album || 'Digital Archive',
-                  artist: track.artist || 'BTS',
-                  year: track.genre || '2026',
-                  coverUrl: track.coverUrl || 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/73/BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg/1280px-BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg'
-                }
-              }))
-            : [];
-
-          const merged = [...customDigitalTracks, ...customTracks];
-          if (merged.length > 0) {
-            setQueue(merged);
-            return;
-          }
-        }
-        setQueue(ALL_TRACKS);
-      })
-      .catch(() => {
-        setQueue(ALL_TRACKS);
-      });
+    // Batch 212 — no self-hosted audio is left on the site
+    // (AdSense), so the mini player loads no queue at all.
+    // Previously this fetched /api/config/published and queued
+    // digitalTracks + albums, so the uploaded ARIRANG songs kept
+    // playing from the floating player even after Music went
+    // Spotify-only. All music now plays from Spotify embeds on
+    // the Music page.
+    setQueue([]);
 
     return () => {
       if (audioRef.current) {
@@ -521,22 +462,11 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
     }
   };
 
-  // Triggers immediate playback when clicking on the Music section
-  const startPlayingFirstTime = () => {
-    if (isPlaying) return; // already active, keep playing!
-    
-    if (currentTrack) {
-      // already has a loaded track, keep it paused
-    } else if (queue.length > 0) {
-      // Pick first track of the queue ("Yet To Come" from Proof)
-      const first = queue[0];
-      playTrack(first.track, first.album, false);
-    } else if (ALL_TRACKS.length > 0) {
-      setQueue(ALL_TRACKS);
-      const first = ALL_TRACKS[0];
-      playTrack(first.track, first.album, false);
-    }
-  };
+  // Batch 212 — retired: no self-hosted audio is left on the
+  // site (AdSense), so there is no first track to start anymore.
+  // Kept as a no-op so existing callers keep compiling; all music
+  // now plays from Spotify embeds on the Music page.
+  const startPlayingFirstTime = () => {};
 
   return (
     <AudioPlayerContext.Provider

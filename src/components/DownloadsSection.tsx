@@ -64,7 +64,7 @@ export default function DownloadsSection({ items }: { items?: DownloadItem[] }) 
             ARMY Resource Base
           </h2>
           <p className="text-gray-400 text-sm">
-            Download official, top-quality digital assets: wallpapers, icons, lyrics sheets and Festa celebration kits.
+            Download official, top-quality digital assets: wallpapers, icons and Festa celebration kits.
           </p>
         </div>
 

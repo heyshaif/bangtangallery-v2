@@ -2312,16 +2312,18 @@ export default function AdminPanel({ onClose, publicThemeConfig, onThemeConfigCh
     }
   };
 
-  // Music Quiz switches (Batch 72): same instant save+publish pattern as
+  // Music Quiz switch (Batch 72): same instant save+publish pattern as
   // the Vote Proof switch, so the public Music page sees the change at
-  // once. quizEnabled hides the Quiz button entirely; the other two
-  // switches choose which question types the game generates.
+  // once. quizEnabled hides the Quiz button entirely. (Batch 212: the
+  // audio/lyrics question switches are gone — the quiz now asks about
+  // albums, years, title tracks and covers.)
   const QUIZ_FLAG_LABELS: Record<string, string> = {
     quizEnabled: 'Music Quiz',
-    quizAudioEnabled: 'Quiz "Guess the Song" (audio clip) questions',
-    quizLyricsEnabled: 'Quiz lyrics questions'
   };
-  const toggleQuizFlag = async (field: 'quizEnabled' | 'quizAudioEnabled' | 'quizLyricsEnabled') => {
+  // Batch 212 — the audio/lyrics question switches are gone (no
+  // self-hosted audio or lyrics on the site, for AdSense); only the
+  // master Quiz ON/OFF switch remains.
+  const toggleQuizFlag = async (field: 'quizEnabled') => {
     if (!draftConfig) return;
     const previous = draftConfig;
     const next = { ...draftConfig, [field]: (draftConfig as any)[field] === false ? true : false };
@@ -8171,7 +8173,7 @@ export default function AdminPanel({ onClose, publicThemeConfig, onThemeConfigCh
                     <div>
                       <h4 className="text-sm font-bold text-white uppercase font-mono tracking-wider">🎮 Music Quiz</h4>
                       <p className="text-[11px] text-slate-400 mt-1">
-                        The quiz builds its questions automatically from your published tracks and their lyrics — nothing to type.
+                        The quiz builds its questions automatically from the discography — albums, years, title tracks and covers. Nothing to type.
                         Switches save &amp; publish instantly. Player names, pictures and scores stay in each visitor's own browser.
                       </p>
                     </div>
@@ -8182,22 +8184,7 @@ export default function AdminPanel({ onClose, publicThemeConfig, onThemeConfigCh
                       >
                         {draftConfig?.quizEnabled === false ? '⚫ Quiz OFF — hidden on Music page' : '🟢 Quiz ON — button shows on Music page'}
                       </button>
-                      <button
-                        onClick={() => toggleQuizFlag('quizAudioEnabled')}
-                        className={`px-4 py-2 text-xs font-bold font-mono rounded-xl border transition-all cursor-pointer ${draftConfig?.quizAudioEnabled === false ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-emerald-950/45 border-emerald-500/35 text-emerald-400'}`}
-                      >
-                        {draftConfig?.quizAudioEnabled === false ? '⚫ Audio Questions OFF' : '🟢 Audio Questions ON — Guess the Song'}
-                      </button>
-                      <button
-                        onClick={() => toggleQuizFlag('quizLyricsEnabled')}
-                        className={`px-4 py-2 text-xs font-bold font-mono rounded-xl border transition-all cursor-pointer ${draftConfig?.quizLyricsEnabled === false ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-emerald-950/45 border-emerald-500/35 text-emerald-400'}`}
-                      >
-                        {draftConfig?.quizLyricsEnabled === false ? '⚫ Lyrics Questions OFF' : '🟢 Lyrics Questions ON'}
-                      </button>
                     </div>
-                    {draftConfig?.quizAudioEnabled === false && draftConfig?.quizLyricsEnabled === false && (
-                      <p className="text-[11px] text-amber-400">⚠️ Both question types are OFF — the quiz cannot start until at least one is ON.</p>
-                    )}
                     <div className="pt-3 border-t border-purple-500/10 space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">🏆 Leaderboard scores (moderation)</span>
@@ -8425,79 +8412,10 @@ export default function AdminPanel({ onClose, publicThemeConfig, onThemeConfigCh
                           </select>
                         </div>
 
-                        {/* Lyrics content box */}
-                        <div className="space-y-1.5">
-                          <label className="text-xs text-purple-300 font-mono font-bold block uppercase font-mono">Singalong Lyrics / Transcripts</label>
-                          <textarea 
-                            value={cmsEditing.data.lyrics || ''}
-                            onChange={(e) => setCmsEditing({ ...cmsEditing, data: { ...cmsEditing.data, lyrics: e.target.value }})}
-                            rows={4}
-                            className="w-full p-2.5 bg-[#090515] border border-purple-500/15 rounded-lg text-xs font-mono text-stone-200"
-                            placeholder="Optional track lyrics text block..."
-                          />
-                        </div>
-
-                        {/* Lyrics (Korean) box */}
-                        <div className="space-y-1.5">
-                          <label className="text-xs text-purple-300 font-mono font-bold block uppercase font-mono">Lyrics — Korean (Hangul)</label>
-                          <textarea
-                            value={cmsEditing.data.lyricsKo || ''}
-                            onChange={(e) => setCmsEditing({ ...cmsEditing, data: { ...cmsEditing.data, lyricsKo: e.target.value }})}
-                            rows={4}
-                            className="w-full p-2.5 bg-[#090515] border border-purple-500/15 rounded-lg text-xs font-mono text-stone-200"
-                            placeholder="Optional Korean lyrics — shown by the viewer language toggle..."
-                          />
-                        </div>
-
-                        {/* Lyrics (English translation) box */}
-                        <div className="space-y-1.5">
-                          <label className="text-xs text-purple-300 font-mono font-bold block uppercase font-mono">Lyrics — English Translation</label>
-                          <textarea
-                            value={cmsEditing.data.lyricsEn || ''}
-                            onChange={(e) => setCmsEditing({ ...cmsEditing, data: { ...cmsEditing.data, lyricsEn: e.target.value }})}
-                            rows={4}
-                            className="w-full p-2.5 bg-[#090515] border border-purple-500/15 rounded-lg text-xs font-mono text-stone-200"
-                            placeholder="Optional English translation — shown by the viewer language toggle..."
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-4">
-                        <AdminAudioUploadManager
-                          audioUrl={cmsEditing.data.audioUrl || ''}
-                          duration={cmsEditing.data.duration || '0:00'}
-                          filename={cmsEditing.data.filename || ''}
-                          fileSize={cmsEditing.data.fileSize || ''}
-                          coverUrl={cmsEditing.data.coverUrl || ''}
-                          spotifyUrl={cmsEditing.data.spotifyUrl || ''}
-                          title={cmsEditing.data.title || ''}
-                          artist={cmsEditing.data.artist || 'BTS'}
-                          onAudioChange={({ audioUrl, duration, filename, fileSize }) => {
-                            setCmsEditing({
-                              ...cmsEditing,
-                              data: {
-                                ...cmsEditing.data,
-                                audioUrl,
-                                duration,
-                                ...(filename ? { filename } : {}),
-                                ...(fileSize ? { fileSize } : {})
-                              }
-                            });
-                          }}
-                          onCoverChange={(coverUrl) => {
-                            setCmsEditing({
-                              ...cmsEditing,
-                              data: { ...cmsEditing.data, coverUrl }
-                            });
-                          }}
-                          onSpotifyChange={(spotifyUrl) => {
-                            setCmsEditing({
-                              ...cmsEditing,
-                              data: { ...cmsEditing.data, spotifyUrl }
-                            });
-                          }}
-                          showToast={showToast}
-                        />
+                        {/* Batch 212 — lyrics boxes + the audio uploader
+                            were removed here: no self-hosted audio or
+                            lyrics on the site (AdSense). Tracks are
+                            Spotify embeds only. */}
                       </div>
                     </div>
 
@@ -8607,7 +8525,6 @@ export default function AdminPanel({ onClose, publicThemeConfig, onThemeConfigCh
                                   id: 'track-' + Date.now(),
                                   title: 'New Song Track',
                                   duration: '3:30',
-                                  audioUrl: '',
                                   hidden: false,
                                   artist: cmsEditing.data.artist || 'BTS',
                                   albumName: cmsEditing.data.title || '',
@@ -8668,81 +8585,8 @@ export default function AdminPanel({ onClose, publicThemeConfig, onThemeConfigCh
                                     </div>
                                   </div>
 
-                                  {/* Direct Audio Row (Input + Uploader) */}
-                                  <div className="flex flex-col sm:flex-row gap-2">
-                                    <div className="flex-grow">
-                                      <input
-                                        type="text"
-                                        placeholder="Direct Audio link (MP3 / WAV)"
-                                        value={track.audioUrl || ''}
-                                        onChange={(e) => {
-                                          const list = [...cmsEditing.data.tracks];
-                                          list[trackIdx] = { ...list[trackIdx], audioUrl: e.target.value };
-                                          setCmsEditing({ ...cmsEditing, data: { ...cmsEditing.data, tracks: list } });
-                                        }}
-                                        className="w-full px-2 py-1 bg-black/50 text-[10px] text-purple-300 font-mono border border-purple-500/10 rounded focus:outline-none focus:border-purple-400"
-                                      />
-                                    </div>
-
-                                    {/* Direct device upload input button */}
-                                    <div className="relative shrink-0">
-                                      <input
-                                        type="file"
-                                        id={`track-uploader-${trackIdx}`}
-                                        accept="audio/mp3,audio/wav,audio/aac,audio/flac,audio/mpeg,audio/*"
-                                        onChange={async (e) => {
-                                          const file = e.target.files?.[0];
-                                          if (!file) return;
-                                          showToast(`Preparing file upload for ${file.name}... 📡`, 'info');
-                                          try {
-                                            const reader = new FileReader();
-                                            reader.onload = async (event) => {
-                                              try {
-                                                const base64 = event.target?.result as string;
-                                                const res = await fetch('/api/admin/media/upload', {
-                                                  method: 'POST',
-                                                  headers: {
-                                                    'Content-Type': 'application/json',
-                                                    'x-admin-token': token || localStorage.getItem('bts_admin_token') || ''
-                                                  },
-                                                  body: JSON.stringify({
-                                                    filename: file.name,
-                                                    name: file.name,
-                                                    type: file.type || 'audio/mpeg',
-                                                    size: `${Math.round(file.size / 1024)} KB`,
-                                                    base64: base64,
-                                                    category: 'Music'
-                                                  })
-                                                });
-                                                if (res.ok) {
-                                                  const uploadedFile = await res.json();
-                                                  const list = [...cmsEditing.data.tracks];
-                                                  list[trackIdx] = { ...list[trackIdx], audioUrl: uploadedFile.url };
-                                                  setCmsEditing({ ...cmsEditing, data: { ...cmsEditing.data, tracks: list } });
-                                                  showToast('Audio file uploaded and linked successfully! 💜', 'success');
-                                                } else {
-                                                  const errData = await res.json();
-                                                  showToast(`Upload failed: ${errData.error || 'Server error'}`, 'error');
-                                                }
-                                              } catch (err: any) {
-                                                showToast(`Upload processing erred: ${err.message}`, 'error');
-                                              }
-                                            };
-                                            reader.readAsDataURL(file);
-                                          } catch (err: any) {
-                                            showToast(`File reading errored: ${err.message}`, 'error');
-                                          }
-                                        }}
-                                        className="hidden"
-                                      />
-                                      <label
-                                        htmlFor={`track-uploader-${trackIdx}`}
-                                        className="p-1 px-2.5 bg-purple-950/40 hover:bg-purple-900 border border-purple-500/20 rounded cursor-pointer text-[10px] font-mono text-purple-300 hover:text-white flex items-center justify-center h-full transition-all"
-                                      >
-                                        Upload Sound
-                                      </label>
-                                    </div>
-                                  </div>
+                                  {/* Batch 212 — direct-audio input + upload removed:
+                                      no self-hosted audio on the site (AdSense). */}
 
                                   {/* Song Cover Section & Release Date & Artist Mapping */}
                                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 border-t border-b border-purple-500/5 py-2.5 my-1 bg-black/25 p-2 rounded-lg">
@@ -9761,7 +9605,7 @@ export default function AdminPanel({ onClose, publicThemeConfig, onThemeConfigCh
                         <div className="flex items-center justify-between">
                           <div>
                             <h3 className="text-lg font-bold text-white uppercase font-sans">Digital Track Listing CMS</h3>
-                            <p className="text-xs text-slate-400 font-sans mt-0.5">Manage global song titles, direct streaming audio uploads, and official Spotify tracking links.</p>
+                            <p className="text-xs text-slate-400 font-sans mt-0.5">Manage global song titles and official Spotify tracking links.</p>
                           </div>
                           <button
                             onClick={() => setCmsEditing({
@@ -9773,7 +9617,6 @@ export default function AdminPanel({ onClose, publicThemeConfig, onThemeConfigCh
                                 artist: 'BTS',
                                 album: 'Digital Single',
                                 coverUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/73/BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg/1280px-BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg',
-                                audioUrl: '',
                                 duration: '3:30',
                                 spotifyUrl: '',
                                 youtubeUrl: '',
@@ -9810,11 +9653,7 @@ export default function AdminPanel({ onClose, publicThemeConfig, onThemeConfigCh
                                     )}
                                   </div>
                                   <p className="text-[10px] text-purple-400 font-mono mt-0.5">Artist: {track.artist || 'BTS'} • Album: {track.album || ''}</p>
-                                  {track.audioUrl ? (
-                                    <p className="text-[9px] text-emerald-400 font-mono flex items-center gap-1 mt-0.5">🎵 Direct Audio Uploaded</p>
-                                  ) : (
-                                    <p className="text-[9px] text-slate-500 font-mono flex items-center gap-1 mt-0.5">🔗 Spotify Remote Link</p>
-                                  )}
+                                  <p className="text-[9px] text-slate-500 font-mono flex items-center gap-1 mt-0.5">🔗 Spotify Remote Link</p>
                                 </div>
                               </div>
 
