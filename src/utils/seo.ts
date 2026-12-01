@@ -583,6 +583,135 @@ export function buildImageObjectJsonLd(item: GalleryItem, url: string): Record<s
   };
 }
 
+// ---- Batch 216 — pre-rendered <h1> text per route ----
+// The app already renders these exact texts as <h1> on the matching
+// route (header logo "BANGTAN GALLERY" on every route; the section
+// headings below on their own tabs; the article title on article
+// pages). The SSG script injects the same text as the <h1> of the
+// served HTML so crawlers that do not run JavaScript see it too.
+// Nothing new is invented: no route gets a heading the app does not
+// already render, and the heading is replaced by the identical app
+// content the moment React mounts (no visible change for visitors).
+export const ROUTE_H1: Record<string, string> = {
+  home: 'BANGTAN GALLERY',
+  members: 'BANGTAN GALLERY',
+  music: '🎵 BTS Music — Every Album, 2013–2026',
+  videos: 'BANGTAN GALLERY',
+  concert: 'BANGTAN GALLERY',
+  gallery: 'BANGTAN GALLERY',
+  wallpapers: 'BANGTAN GALLERY',
+  news: 'BANGTAN GALLERY NEWS PORTAL',
+  events: 'BANGTAN GALLERY',
+  timeline: 'BANGTAN GALLERY',
+  discography: 'BANGTAN GALLERY',
+  awards: 'BANGTAN GALLERY',
+  festa2027: '💜 THANK YOU ARMY!',
+  live: 'BANGTAN GALLERY',
+  community: '🗳️ BTS Voting Center',
+  downloads: 'BANGTAN GALLERY',
+  faq: 'BANGTAN GALLERY',
+  dictionary: 'BANGTAN GALLERY',
+  privacy: 'BANGTAN GALLERY',
+  contact: 'BANGTAN GALLERY',
+  feedback: 'BANGTAN GALLERY',
+  settings: 'BANGTAN GALLERY',
+  game: '🗳️ BTS Voting Center',
+  generatepic: 'Generate Pic Studio: Photo & Design Maker',
+};
+
+/** Which <h1> text the pre-rendered HTML for a path should carry. */
+export function routeH1ForPath(pathname: string, lookup?: RouteLookup): string {
+  if (lookup?.article) return lookup.article.title;
+  const cleanPath = (pathname || '/').split('?')[0].split('#')[0];
+  const parts = cleanPath.split('/').filter(Boolean);
+  if (parts.length === 0) return ROUTE_H1.home;
+  const key = PATH_ALIASES[parts[0].toLowerCase()] || PATH_ALIASES[parts[0]] || 'home';
+  return ROUTE_H1[key] || ROUTE_H1.home;
+}
+
+// ---- Batch 216 — ARIRANG tour concerts (MusicEvent JSON-LD) ----
+// Dates and venues EXACTLY as they exist in the live site config
+// (events list, one entry per city). No extra dates, no changed
+// venues, no ticket links or prices. One MusicEvent per show night
+// (23 total). City/country are the cities the schedule itself names.
+export interface TourConcert {
+  city: string;
+  country: string;
+  venue: string;
+  dates: string[];
+}
+
+export const TOUR_CONCERTS: TourConcert[] = [
+  { city: 'Kaohsiung', country: 'Taiwan', venue: 'Kaohsiung National Stadium', dates: ['2026-11-19', '2026-11-21', '2026-11-22'] },
+  { city: 'Bangkok', country: 'Thailand', venue: 'Rajamangala', dates: ['2026-12-03', '2026-12-05', '2026-12-06'] },
+  { city: 'Kuala Lumpur', country: 'Malaysia', venue: 'Bukit Jalil', dates: ['2026-12-12', '2026-12-13'] },
+  { city: 'Singapore', country: 'Singapore', venue: 'National Stadium', dates: ['2026-12-17', '2026-12-19', '2026-12-20', '2026-12-22'] },
+  { city: 'Jakarta', country: 'Indonesia', venue: 'GBK', dates: ['2026-12-26', '2026-12-27'] },
+  { city: 'Melbourne', country: 'Australia', venue: 'Marvel Stadium', dates: ['2027-02-12', '2027-02-13'] },
+  { city: 'Sydney', country: 'Australia', venue: 'Accor Stadium', dates: ['2027-02-20', '2027-02-21'] },
+  { city: 'Hong Kong', country: 'China', venue: 'Kai Tak Sports Park', dates: ['2027-03-04', '2027-03-06', '2027-03-07'] },
+  { city: 'Manila', country: 'Philippines', venue: 'Philippine Arena', dates: ['2027-03-13', '2027-03-14'] },
+];
+
+export function buildMusicEventJsonLd(): Record<string, unknown>[] {
+  const events: Record<string, unknown>[] = [];
+  for (const city of TOUR_CONCERTS) {
+    for (const date of city.dates) {
+      const [y, m, d] = date.split('-');
+      const monthName = new Date(`${date}T00:00:00Z`).toLocaleString('en-US', {
+        month: 'long',
+        timeZone: 'UTC',
+      });
+      events.push({
+        '@context': 'https://schema.org',
+        '@type': 'MusicEvent',
+        name: `BTS ARIRANG World Tour in ${city.city}`,
+        startDate: date,
+        eventStatus: 'https://schema.org/EventScheduled',
+        location: {
+          '@type': 'Place',
+          name: city.venue,
+          address: {
+            '@type': 'PostalAddress',
+            addressLocality: city.city,
+            addressCountry: city.country,
+          },
+        },
+        performer: {
+          '@type': 'MusicGroup',
+          name: 'BTS (Bangtan Sonyeondan)',
+        },
+        image: DEFAULT_OG_IMAGE,
+        description: `BTS ARIRANG World Tour — ${city.city}, ${monthName} ${Number(d)}, ${y} at ${city.venue}.`,
+        url: `${SITE_DOMAIN}/events`,
+      });
+    }
+  }
+  return events;
+}
+
+// ---- Batch 216 — FAQPage JSON-LD ----
+// Built from the same FAQ data the FAQ page renders (live config
+// first, code FAQS as fallback — the SSG script passes them in).
+export function buildFaqJsonLd(
+  faqs: Array<{ question: string; answer: string }>,
+): Record<string, unknown> {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs
+      .filter((f) => f && f.question && f.answer)
+      .map((f) => ({
+        '@type': 'Question',
+        name: f.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: f.answer,
+        },
+      })),
+  };
+}
+
 // ---- Runtime DOM updater (browser only; no-op on the server) ----
 
 function upsertMetaByName(name: string, content: string): void {

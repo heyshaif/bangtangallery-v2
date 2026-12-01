@@ -8,9 +8,10 @@
 // from <head> meta + JSON-LD.
 import fs from 'fs';
 import path from 'path';
-import { MEMBERS, NEWS_ARTICLES, GALLERY_ITEMS } from '../src/data/btsData.js';
+import { MEMBERS, NEWS_ARTICLES, GALLERY_ITEMS, FAQS } from '../src/data/btsData.js';
 import {
   injectRouteMetadata,
+  injectPrerenderH1,
   resolveFullImageUrl,
   SITE_DOMAIN,
   DEFAULT_OG_IMAGE,
@@ -20,6 +21,7 @@ import {
 import {
   ROUTE_SEO,
   routeSeoForPath,
+  routeH1ForPath,
   memberSeo,
   memberSlug,
   articleSeo,
@@ -28,20 +30,18 @@ import {
   buildWebPageJsonLd,
   buildPersonJsonLd,
   buildImageObjectJsonLd,
+  buildMusicEventJsonLd,
+  buildFaqJsonLd,
   type RouteSeo,
 } from '../src/utils/seo.js';
 
 const distDir = path.resolve('dist');
 const indexHtmlPath = path.join(distDir, 'index.html');
 
-// Batch 151 sitemap date: update this when the sitemap content changes.
-// Batch 160 (2026-11-14): +/discography, /awards, /festa-2027.
-// Batch 161 (2026-11-15): lastmod bump for the MMA 2026 awards refresh.
-// Batch 162 (2026-11-18): lastmod bump — sitemap gains the Kaohsiung
-// ARIRANG news article URL (published live to Firestore 2026-11-18);
-// the build-time SSG fetch also pre-renders its share page with the
-// poster cover as og:image, so a shared article link shows the poster.
-const SITEMAP_LASTMOD = '2026-11-18';
+// Batch 216 (2026-12-01): lastmod bump — sitemap gains the strong-SEO
+// refresh (pre-rendered <h1> on every route page, MusicEvent JSON-LD
+// for the ARIRANG tour dates on /events, FAQPage JSON-LD on /faq).
+const SITEMAP_LASTMOD = '2026-12-01';
 
 function toMeta(seo: RouteSeo, article?: any): MetaTagsConfig {
   return {
@@ -85,9 +85,49 @@ if (fs.existsSync(indexHtmlPath)) {
   // 1. Generate 404.html (fallback for GitHub Pages, Render, etc.)
   fs.writeFileSync(path.join(distDir, '404.html'), indexHtmlContent);
 
+  // 1b. Batch 216 — live FAQs for the FAQPage JSON-LD on /faq. The FAQ
+  // page renders the live config list (19 entries) with the code FAQS
+  // as fallback, so the structured data uses the same source. Best
+  // effort: on any fetch failure the code list is used instead.
+  let liveFaqs: any[] = [...FAQS];
+  try {
+    const fbCfgFaq = JSON.parse(fs.readFileSync(path.resolve('firebase-applet-config.json'), 'utf8'));
+    const faqUrl = `https://firestore.googleapis.com/v1/projects/${fbCfgFaq.projectId}/databases/${fbCfgFaq.firestoreDatabaseId}/documents/config/published?key=${fbCfgFaq.apiKey}&mask.fieldPaths=faqs`;
+    const faqRes = await fetch(faqUrl);
+    if (faqRes.ok) {
+      const faqJson: any = await faqRes.json();
+      const fromVal = (v: any): any => {
+        if (v == null) return v;
+        if ('stringValue' in v) return v.stringValue;
+        if ('booleanValue' in v) return v.booleanValue;
+        if ('integerValue' in v) return Number(v.integerValue);
+        if ('arrayValue' in v) return (v.arrayValue.values || []).map(fromVal);
+        if ('mapValue' in v) {
+          const o: any = {};
+          for (const [k, vv] of Object.entries(v.mapValue.fields || {})) o[k] = fromVal(vv);
+          return o;
+        }
+        return '';
+      };
+      const fetched = (faqJson?.fields?.faqs?.arrayValue?.values || [])
+        .map((v: any) => fromVal(v))
+        .filter((f: any) => f && f.question && f.answer);
+      if (fetched.length > 0) {
+        liveFaqs = fetched;
+        console.log(`   [SSG FAQ] Merged live FAQs from Firestore: ${liveFaqs.length} total.`);
+      }
+    }
+  } catch (e) {
+    console.warn('   [SSG FAQ] Live FAQ fetch failed, using code FAQs only:', (e as Error).message);
+  }
+
   // 2. Pre-generate static route files for general SPA tabs — each with
   // its OWN title/description/canonical/OG + BreadcrumbList + WebPage
   // JSON-LD (Batch 151; previously all of these were the homepage HTML).
+  // Batch 216: each page ALSO carries the exact <h1> text the app
+  // renders on that route (the served HTML had no <h1> at all — Bing
+  // flagged /gallery), plus MusicEvent JSON-LD on /events and FAQPage
+  // JSON-LD on /faq.
   const routes = [
     'livestream',
     'live-stream',
@@ -125,10 +165,18 @@ if (fs.existsSync(indexHtmlPath)) {
       galleryItems: GALLERY_ITEMS as any,
       articles: NEWS_ARTICLES as any,
     });
-    const html = injectRouteMetadata(indexHtmlContent, toMeta(lookup.seo), [
+    const extraLd: Record<string, unknown>[] = [
       buildBreadcrumbJsonLd(lookup.breadcrumb),
       buildWebPageJsonLd(lookup.seo),
-    ]);
+    ];
+    // Batch 216: MusicEvent JSON-LD (23 ARIRANG show nights) on /events.
+    if (route === 'events') extraLd.push(...buildMusicEventJsonLd());
+    // Batch 216: FAQPage JSON-LD (live FAQs) on /faq.
+    if (route === 'faq') extraLd.push(buildFaqJsonLd(liveFaqs));
+    const html = injectPrerenderH1(
+      injectRouteMetadata(indexHtmlContent, toMeta(lookup.seo), extraLd),
+      routeH1ForPath(`/${route}`, lookup),
+    );
     writePage(route, html);
     console.log(`   [SSG Route] Pre-rendered: /${route} → ${lookup.seo.canonical}`);
   });
@@ -140,10 +188,13 @@ if (fs.existsSync(indexHtmlPath)) {
     galleryItems: GALLERY_ITEMS as any,
     articles: NEWS_ARTICLES as any,
   });
-  const wallpaperHtml = injectRouteMetadata(indexHtmlContent, toMeta(wallpaperLookup.seo), [
-    buildBreadcrumbJsonLd(wallpaperLookup.breadcrumb),
-    buildWebPageJsonLd(wallpaperLookup.seo),
-  ]);
+  const wallpaperHtml = injectPrerenderH1(
+    injectRouteMetadata(indexHtmlContent, toMeta(wallpaperLookup.seo), [
+      buildBreadcrumbJsonLd(wallpaperLookup.breadcrumb),
+      buildWebPageJsonLd(wallpaperLookup.seo),
+    ]),
+    routeH1ForPath('/wallpapers', wallpaperLookup),
+  );
   writePage('wallpapers', wallpaperHtml);
   writePage('wallpaper', wallpaperHtml);
   console.log(`   [SSG Route] Pre-rendered: /wallpapers + /wallpaper → ${wallpaperLookup.seo.canonical}`);
@@ -154,10 +205,13 @@ if (fs.existsSync(indexHtmlPath)) {
     galleryItems: GALLERY_ITEMS as any,
     articles: NEWS_ARTICLES as any,
   });
-  const newsLandingHtml = injectRouteMetadata(indexHtmlContent, toMeta(newsLanding.seo), [
-    buildBreadcrumbJsonLd(newsLanding.breadcrumb),
-    buildWebPageJsonLd(newsLanding.seo),
-  ]);
+  const newsLandingHtml = injectPrerenderH1(
+    injectRouteMetadata(indexHtmlContent, toMeta(newsLanding.seo), [
+      buildBreadcrumbJsonLd(newsLanding.breadcrumb),
+      buildWebPageJsonLd(newsLanding.seo),
+    ]),
+    routeH1ForPath('/news', newsLanding),
+  );
   writePage('news', newsLandingHtml);
 
   // 3b. Concert Replay landing page with its own share metadata
@@ -167,10 +221,13 @@ if (fs.existsSync(indexHtmlPath)) {
     galleryItems: GALLERY_ITEMS as any,
     articles: NEWS_ARTICLES as any,
   });
-  const concertHtml = injectRouteMetadata(indexHtmlContent, toMeta(concertLanding.seo), [
-    buildBreadcrumbJsonLd(concertLanding.breadcrumb),
-    buildWebPageJsonLd(concertLanding.seo),
-  ]);
+  const concertHtml = injectPrerenderH1(
+    injectRouteMetadata(indexHtmlContent, toMeta(concertLanding.seo), [
+      buildBreadcrumbJsonLd(concertLanding.breadcrumb),
+      buildWebPageJsonLd(concertLanding.seo),
+    ]),
+    routeH1ForPath('/arirang_concert_reply', concertLanding),
+  );
   writePage('arirang_concert_reply', concertHtml);
 
   // 3c. Member profile pages (Batch 151): /members/<slug> for all 7
@@ -185,15 +242,18 @@ if (fs.existsSync(indexHtmlPath)) {
   MEMBERS.forEach((member: any) => {
     const slug = memberSlug(member);
     const seo = memberSeo(member);
-    const html = injectRouteMetadata(indexHtmlContent, toMeta(seo), [
-      buildBreadcrumbJsonLd([
-        { name: 'Home', url: `${SITE_DOMAIN}/` },
-        { name: 'Members', url: `${SITE_DOMAIN}/members` },
-        { name: member.name, url: seo.canonical },
+    const html = injectPrerenderH1(
+      injectRouteMetadata(indexHtmlContent, toMeta(seo), [
+        buildBreadcrumbJsonLd([
+          { name: 'Home', url: `${SITE_DOMAIN}/` },
+          { name: 'Members', url: `${SITE_DOMAIN}/members` },
+          { name: member.name, url: seo.canonical },
+        ]),
+        buildWebPageJsonLd(seo),
+        buildPersonJsonLd(member, seo.canonical),
       ]),
-      buildWebPageJsonLd(seo),
-      buildPersonJsonLd(member, seo.canonical),
-    ]);
+      routeH1ForPath(`/members/${slug}`),
+    );
     writePage(`members/${slug}`, html);
     console.log(`   [SSG Member] Pre-rendered: /members/${slug}`);
     for (const alias of memberAliases[slug] || []) {
@@ -260,14 +320,19 @@ if (fs.existsSync(indexHtmlPath)) {
   allArticles.forEach((article) => {
     const slug = article.slug || article.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '') || article.id;
     const seo = articleSeo(article);
-    const articleHtml = injectRouteMetadata(indexHtmlContent, toMeta(seo, article), [
-      buildBreadcrumbJsonLd([
-        { name: 'Home', url: `${SITE_DOMAIN}/` },
-        { name: 'News', url: `${SITE_DOMAIN}/news` },
-        { name: article.title, url: seo.canonical },
+    const articleHtml = injectPrerenderH1(
+      injectRouteMetadata(indexHtmlContent, toMeta(seo, article), [
+        buildBreadcrumbJsonLd([
+          { name: 'Home', url: `${SITE_DOMAIN}/` },
+          { name: 'News', url: `${SITE_DOMAIN}/news` },
+          { name: article.title, url: seo.canonical },
+        ]),
+        buildWebPageJsonLd(seo),
       ]),
-      buildWebPageJsonLd(seo),
-    ]);
+      // Batch 216: the article page's <h1> is the article title itself,
+      // exactly as the app renders it (NewsSection article view).
+      article.title,
+    );
 
     // Write to /dist/news/<slug>/index.html (standard directory structure)
     const articleDir = path.join(distDir, 'news', slug);
@@ -292,15 +357,18 @@ if (fs.existsSync(indexHtmlPath)) {
   console.log(` Generating Open Graph preview HTML for ${GALLERY_ITEMS.length} gallery photos...`);
   GALLERY_ITEMS.forEach((item) => {
     const seo = galleryPhotoSeo(item);
-    const html = injectRouteMetadata(indexHtmlContent, toMeta(seo), [
-      buildBreadcrumbJsonLd([
-        { name: 'Home', url: `${SITE_DOMAIN}/` },
-        { name: 'Gallery', url: `${SITE_DOMAIN}/gallery` },
-        { name: item.title, url: seo.canonical },
+    const html = injectPrerenderH1(
+      injectRouteMetadata(indexHtmlContent, toMeta(seo), [
+        buildBreadcrumbJsonLd([
+          { name: 'Home', url: `${SITE_DOMAIN}/` },
+          { name: 'Gallery', url: `${SITE_DOMAIN}/gallery` },
+          { name: item.title, url: seo.canonical },
+        ]),
+        buildWebPageJsonLd(seo),
+        buildImageObjectJsonLd(item, seo.canonical),
       ]),
-      buildWebPageJsonLd(seo),
-      buildImageObjectJsonLd(item, seo.canonical),
-    ]);
+      routeH1ForPath('/gallery'),
+    );
     const dir = path.join(distDir, 'gallery', item.id);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
@@ -392,6 +460,12 @@ if (fs.existsSync(indexHtmlPath)) {
     '\n</urlset>\n';
   fs.writeFileSync(path.join(distDir, 'sitemap.xml'), sitemapXml);
   console.log(`🗺️  Sitemap written with ${sitemapEntries.length} URLs.`);
+
+  // Batch 216 — the homepage itself (dist/index.html) also had no <h1>
+  // in its served HTML. Give it the same header <h1> the app renders.
+  // (Done last so the route pages above keep using the clean base.)
+  fs.writeFileSync(indexHtmlPath, injectPrerenderH1(indexHtmlContent, 'BANGTAN GALLERY'));
+  console.log('   [SSG Home] Homepage dist/index.html now carries the BANGTAN GALLERY <h1>.');
 
   console.log('✅ Successfully pre-generated all static SPA and dynamic News Open Graph route files!');
 } else {

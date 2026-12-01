@@ -555,12 +555,12 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
       <div className="space-y-5">
         {paragraphs.map((p, idx) => {
           // Inline image paragraph: a paragraph that is only
-          // ![img](url) renders as a full-width photo inside the
-          // article body (used by the Bangtan Gallery intro article).
+          // ![img](url) renders as a centered, max-width photo inside the
+          // article body (Batch 217: capped at max-w-2xl, was full-width).
           const imgMatch = p.trim().match(/^!\[img\]\((.+)\)$/);
           if (imgMatch) {
             return (
-              <figure key={idx} className="my-2">
+              <figure key={idx} className="my-2 max-w-2xl mx-auto">
                 <img
                   src={imgMatch[1]}
                   alt="BTS — Bangtan Gallery"

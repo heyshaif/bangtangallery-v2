@@ -153,6 +153,25 @@ export function injectJsonLd(html: string, jsonLd: Record<string, unknown> | Rec
   return html.replace('</head>', `${script}\n  </head>`);
 }
 
+// Batch 216 — pre-rendered <h1> for crawlers that do not run
+// JavaScript. The served HTML for every route carries the exact <h1>
+// text the app itself renders on that route (see ROUTE_H1 in seo.ts),
+// styled with the same classes as the app's header logo so it looks
+// identical before React mounts — and React replaces #root with the
+// identical app content on mount, so visitors see no change and no
+// extra heading. Never hidden text: the h1 is a normal, visible
+// heading in the served page.
+const PRERENDER_H1_CLASSES =
+  'font-sans font-black text-xs min-[380px]:text-sm md:text-base tracking-widest uppercase bg-clip-text text-transparent bg-gradient-to-r from-purple-400 via-fuchsia-400 to-indigo-400';
+
+export function injectPrerenderH1(html: string, h1Text: string): string {
+  const h1 = `<h1 class="${PRERENDER_H1_CLASSES}">${escapeHtml(h1Text)}</h1>`;
+  if (html.includes('<div id="root"></div>')) {
+    return html.replace('<div id="root"></div>', `<div id="root">${h1}</div>`);
+  }
+  return html;
+}
+
 /**
  * Batch 151 — generic version of injectNewsMetadata: the same
  * title/canonical/description/OG/Twitter handling, plus optional extra
