@@ -8,8 +8,7 @@ import { NewsArticle } from '../types';
 import AdsterraAd from './AdsterraAd';
 import { NEWS_ARTICLES } from '../data/btsData';
 import { Search, ChevronLeft, CalendarDays, X, BookOpen, Share2, Clock, User, ArrowRight, MessageCircle, Send, ExternalLink, Link2, Globe, Facebook, Check } from 'lucide-react';
-import { isLoggedIn, openAuthModal } from '../utils/userAuth';
-import { profileName, profileHandle, PROFILE_EVENT } from '../utils/profile';
+import { profileName, profileHandle, ensureProfile, PROFILE_EVENT } from '../utils/profile';
 
 function SocialShareBar({ shareUrl, title }: { shareUrl: string; title: string }) {
   const [copied, setCopied] = useState(false);
@@ -213,11 +212,13 @@ interface NewsComment {
 function NewsCommentsSection({ articleId, articleTitle }: { articleId: string; articleTitle: string }) {
   const [comments, setComments] = useState<NewsComment[]>([]);
   const [commentText, setCommentText] = useState('');
+  const [guestName, setGuestName] = useState('');
+  const [needsName, setNeedsName] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Batch 207 — re-render when the account profile lands (login)
-  // or clears (logout), so the form swaps between the login
-  // prompt and "Commenting as".
+  // Batch 207/219 — re-render when the profile lands or clears
+  // (login/logout, or a guest name saved inline), so the form
+  // swaps between the name field and "Commenting as".
   const [, setAuthTick] = useState(0);
   useEffect(() => {
     const bump = () => setAuthTick((t) => t + 1);
@@ -245,23 +246,28 @@ function NewsCommentsSection({ articleId, articleTitle }: { articleId: string; a
     e.preventDefault();
     if (!commentText.trim()) return;
 
-    // Batch 207 — comments are publishing: login required, once.
-    // The comment is always posted under the account name (the
-    // local profile syncs from the account on sign-in), never
-    // under the old guest/registry identity. A logged-in visitor
-    // is never asked again (Firebase Auth persists).
-    if (!isLoggedIn()) {
-      openAuthModal();
-      return;
+    // Batch 219 — news comments need NO login/signup (owner
+    // decision 2026-12-01). The comment posts under the local
+    // profile name when one exists ("one name everywhere"); a
+    // first-time guest types a display name inline and it
+    // becomes their local profile for future comments. No
+    // AuthModal, no account. Other Batch 207 gates (Music
+    // submit, YouTube submit, Supporters Wall, Time Capsule,
+    // games) are untouched and still require login.
+    let accountName = profileName();
+    let accountHandle = profileHandle();
+    if (!accountName) {
+      const typed = guestName.trim().slice(0, 40);
+      if (!typed) {
+        setNeedsName(true);
+        return;
+      }
+      const created = ensureProfile(typed);
+      if (!created) return;
+      accountName = created.name;
+      accountHandle = profileHandle();
     }
-    const accountHandle = profileHandle();
-    const accountName = profileName();
-    if (!accountHandle || !accountName) {
-      // Profile still syncing after login — the form re-renders
-      // when it lands (profile event above).
-      openAuthModal();
-      return;
-    }
+    setNeedsName(false);
     const activeUser = { username: accountHandle, displayName: accountName, avatarUrl: '' };
 
     setIsLoading(true);
@@ -341,7 +347,7 @@ function NewsCommentsSection({ articleId, articleTitle }: { articleId: string; a
           Leave a comment
         </h4>
 
-        {isLoggedIn() ? (
+        {profileName() ? (
           <div className="flex items-center gap-2 text-xs font-sans text-purple-300 bg-purple-950/25 px-3 py-2 rounded-lg border border-purple-500/10">
             <span className="relative flex h-1.5 w-1.5 shrink-0">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-purple-400 opacity-75"></span>
@@ -350,17 +356,23 @@ function NewsCommentsSection({ articleId, articleTitle }: { articleId: string; a
             <span>Commenting as: <strong className="text-white">{profileName()}</strong> (@{profileHandle()})</span>
           </div>
         ) : (
-          <div className="p-3 rounded-lg bg-purple-950/20 border border-purple-500/10 space-y-3">
-            <span className="text-[10px] font-mono text-purple-300 block font-bold leading-normal">
-              💜 Log in to join the comment thread — one login works everywhere on the site.
+          <div className="space-y-2">
+            <input
+              type="text"
+              placeholder="Your name (shown with your comment)"
+              value={guestName}
+              onChange={(e) => { setGuestName(e.target.value); if (needsName) setNeedsName(false); }}
+              maxLength={40}
+              className="w-full bg-black/60 text-xs px-4 py-3 rounded-xl border border-purple-500/20 focus:border-purple-500/50 outline-none text-white placeholder:text-zinc-600 font-sans"
+            />
+            <span className="text-[10px] font-mono text-purple-300 block leading-normal">
+              💜 No login needed — just your name, and your comment will show under it.
             </span>
-            <button
-              type="button"
-              onClick={() => openAuthModal()}
-              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white text-xs font-bold cursor-pointer transition-all active:scale-95"
-            >
-              Log in / Sign up
-            </button>
+            {needsName && (
+              <span className="text-[10px] font-mono text-rose-400 block leading-normal">
+                Please enter your name to post the comment.
+              </span>
+            )}
           </div>
         )}
 
@@ -492,6 +504,24 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
   const gridArticles = filteredArticles.slice(1);
   const trendingArticles = displayArticles.slice(0, 5);
 
+  // Batch 218: parse **bold** segments in plain text. Splits on **...**
+  // spans and renders them as <strong>; unmatched ** stays literal.
+  // Used for inline bold inside paragraphs and for section headings.
+  const renderBoldSegments = (text: string, keyPrefix: string): React.ReactNode[] => {
+    const boldRegex = /\*\*([^*]+)\*\*/g;
+    const out: React.ReactNode[] = [];
+    let last = 0;
+    let m;
+    let k = 0;
+    while ((m = boldRegex.exec(text)) !== null) {
+      if (m.index > last) out.push(text.slice(last, m.index));
+      out.push(<strong key={`${keyPrefix}-${k++}`} className="font-bold">{m[1]}</strong>);
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) out.push(text.slice(last));
+    return out;
+  };
+
   const renderParagraphWithLinks = (paragraph: string) => {
     // Matches markdown links [Label](URL) or raw URLs
     const combinedRegex = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<]+)/g;
@@ -501,7 +531,7 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
 
     while ((match = combinedRegex.exec(paragraph)) !== null) {
       if (match.index > lastIndex) {
-        parts.push(paragraph.slice(lastIndex, match.index));
+        parts.push(...renderBoldSegments(paragraph.slice(lastIndex, match.index), `t${match.index}`));
       }
 
       if (match[1] && match[2]) {
@@ -542,7 +572,7 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
     }
 
     if (lastIndex < paragraph.length) {
-      parts.push(paragraph.slice(lastIndex));
+      parts.push(...renderBoldSegments(paragraph.slice(lastIndex), 'tail'));
     }
 
     return parts.length > 0 ? parts : paragraph;
@@ -572,25 +602,44 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
               </figure>
             );
           }
+          // Batch 218: a paragraph that is exactly **text** is a section
+          // heading — render as a bold white subheading, asterisks
+          // stripped (the old renderer showed the ** literally).
+          const headingMatch = p.trim().match(/^\*\*([^*]+)\*\*$/);
+          // In-content ad slots (kept for headings and paragraphs alike).
+          const adSlots = (
+            <React.Fragment>
+              {/* In-content Real Ad Slot 1 (After 2nd paragraph) */}
+              {idx === 1 && (
+                <div className="my-4 flex justify-center">
+                  <AdsterraAd type={8} />
+                </div>
+              )}
+
+              {/* In-content Real Ad Slot 2 (After 5th paragraph if article is long) */}
+              {idx === 4 && (
+                <div className="my-4 flex justify-center">
+                  <AdsterraAd type={5} />
+                </div>
+              )}
+            </React.Fragment>
+          );
+          if (headingMatch) {
+            return (
+              <React.Fragment key={idx}>
+                <h3 className="text-white font-bold text-base md:text-lg font-sans pt-2">
+                  {renderBoldSegments(headingMatch[1], `h${idx}`)}
+                </h3>
+                {adSlots}
+              </React.Fragment>
+            );
+          }
           return (
           <React.Fragment key={idx}>
-            <p className="leading-relaxed text-slate-300 text-sm md:text-base font-sans">
+            <p className="leading-relaxed text-white text-sm md:text-base font-sans">
               {renderParagraphWithLinks(p)}
             </p>
-            
-            {/* In-content Real Ad Slot 1 (After 2nd paragraph) */}
-            {idx === 1 && (
-              <div className="my-4 flex justify-center">
-                <AdsterraAd type={8} />
-              </div>
-            )}
-
-            {/* In-content Real Ad Slot 2 (After 5th paragraph if article is long) */}
-            {idx === 4 && (
-              <div className="my-4 flex justify-center">
-                <AdsterraAd type={5} />
-              </div>
-            )}
+            {adSlots}
           </React.Fragment>
           );
         })}
