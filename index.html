@@ -193,6 +193,26 @@
     </script>
   </head>
   <body>
+    <!-- Batch 220 — static boot splash: the prerendered <h1> inside #root
+         (SEO) paints the instant the page loads, before the JS bundle
+         downloads and React mounts the flash screen — so the header text
+         flashed in the top-left corner. This fixed overlay (inline styles
+         only, no CSS/bundle dependency) covers #root on first paint and
+         is removed by React on mount (AppContent useLayoutEffect). The
+         6s safety net below removes it if the bundle/React ever fails,
+         so a visitor can never get stuck on a black screen. -->
+    <div id="boot-splash" style="position:fixed;inset:0;background:#05000a;z-index:10000;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+      <img src="/images/bts-logo-cut.png" alt="" style="width:168px;height:auto;display:block;" />
+      <div style="margin-top:24px;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:12px;letter-spacing:0.35em;text-transform:uppercase;">BANGTAN GALLERY</div>
+    </div>
+    <script>
+      setTimeout(function () {
+        if (!window.__BG_MOUNTED__) {
+          var s = document.getElementById('boot-splash');
+          if (s) s.remove();
+        }
+      }, 6000);
+    </script>
     <div id="root"></div>
 
     <script type="module" src="/src/main.tsx"></script>

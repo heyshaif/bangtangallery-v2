@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef, Component, type ReactNode } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, Component, type ReactNode } from 'react';
 import { UserPreferences, Member, Album, Video, GalleryItem, TimelineEvent, NewsArticle } from './types';
 import { MEMBERS, ALBUMS, VIDEOS, GALLERY_ITEMS, TIMELINE_EVENTS, NEWS_ARTICLES, DOWNLOADS, FAN_ARTS, EVENTS, FAQS } from './data/btsData';
 import { getSeoForTab, applyRouteSeo } from './utils/seo';
@@ -138,6 +138,14 @@ class SectionErrorBoundary extends Component<{ children: ReactNode }, { hasError
       );
     }
     return this.props.children;
+  }
+}
+
+// Batch 220 — boot-splash flag, set by AppContent on mount (index.html
+// #boot-splash safety net reads it). Declared here so TS accepts it.
+declare global {
+  interface Window {
+    __BG_MOUNTED__?: boolean;
   }
 }
 
@@ -358,6 +366,16 @@ export function AppContent() {
     }
     setIntroLoading(false);
   };
+
+  // Batch 220 — remove the static boot splash (index.html #boot-splash)
+  // in a layout effect, i.e. before the browser paints: the Preloader is
+  // already rendered in this first commit, so there is no gap where the
+  // prerendered header shows. Runs whether or not the intro shows
+  // (already seen today) — the splash is only a boot cover.
+  useLayoutEffect(() => {
+    document.getElementById('boot-splash')?.remove();
+    window.__BG_MOUNTED__ = true;
+  }, []);
 
   // Global search keywords & suggestions states
   const [globalSearchQuery, setGlobalSearchQuery] = useState('');
