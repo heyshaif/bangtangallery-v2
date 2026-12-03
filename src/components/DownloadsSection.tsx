@@ -6,6 +6,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { DownloadItem } from '../types';
 import { DOWNLOADS } from '../data/btsData';
+import AdsterraAd from './AdsterraAd';
 import { Search, Download, FileText, Image, Smile, Laptop, Archive, Sparkles, CheckCircle2 } from 'lucide-react';
 
 export default function DownloadsSection({ items }: { items?: DownloadItem[] }) {
@@ -148,6 +149,16 @@ export default function DownloadsSection({ items }: { items?: DownloadItem[] }) 
                   </div>
                 )}
               </div>
+
+              {/* Batch 221: ad moved here from the news articles (owner's
+                  ask 2026-12-03) — Type 8 (300x250) as a grid cell in the
+                  middle of the download list, after the halfway item. */}
+              {index === Math.floor(filteredDownloads.length / 2) && (
+                <div className="rounded-xl border border-white/5 bg-black/45 overflow-hidden flex flex-col items-center justify-center gap-2 p-4 min-h-[280px]">
+                  <p className="text-[9px] font-mono tracking-[0.25em] text-zinc-500">ADVERTISEMENT</p>
+                  <AdsterraAd type={8} />
+                </div>
+              )}
             </React.Fragment>
           ))}
         </div>

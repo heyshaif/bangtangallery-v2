@@ -606,31 +606,16 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
           // heading — render as a bold white subheading, asterisks
           // stripped (the old renderer showed the ** literally).
           const headingMatch = p.trim().match(/^\*\*([^*]+)\*\*$/);
-          // In-content ad slots (kept for headings and paragraphs alike).
-          const adSlots = (
-            <React.Fragment>
-              {/* In-content Real Ad Slot 1 (After 2nd paragraph) */}
-              {idx === 1 && (
-                <div className="my-4 flex justify-center">
-                  <AdsterraAd type={8} />
-                </div>
-              )}
-
-              {/* In-content Real Ad Slot 2 (After 5th paragraph if article is long) */}
-              {idx === 4 && (
-                <div className="my-4 flex justify-center">
-                  <AdsterraAd type={5} />
-                </div>
-              )}
-            </React.Fragment>
-          );
+          // Batch 221: in-article ad slots REMOVED at the owner's ask
+          // (2026-12-03, from a live screenshot of the Love Is Blind
+          // article) — no ads inside news articles anymore. The ad
+          // moved to the middle of the Downloads page instead.
           if (headingMatch) {
             return (
               <React.Fragment key={idx}>
                 <h3 className="text-white font-bold text-base md:text-lg font-sans pt-2">
                   {renderBoldSegments(headingMatch[1], `h${idx}`)}
                 </h3>
-                {adSlots}
               </React.Fragment>
             );
           }
@@ -639,7 +624,6 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
             <p className="leading-relaxed text-white text-sm md:text-base font-sans">
               {renderParagraphWithLinks(p)}
             </p>
-            {adSlots}
           </React.Fragment>
           );
         })}
@@ -980,11 +964,6 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
               />
             </div>
 
-            {/* Top In-Article Ad Banner */}
-            <div className="w-full flex justify-center my-3">
-              <AdsterraAd type={7} />
-            </div>
-
             {/* Main Content Area */}
             <div className="space-y-6 text-slate-300 text-sm md:text-base leading-relaxed">
               <p className="text-sm md:text-lg text-purple-100 font-serif italic border-b border-white/5 pb-4">
@@ -1043,11 +1022,6 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
                   </div>
                 </div>
               )}
-              
-              {/* Bottom In-Article Ad Slot (Before Comments) */}
-              <div className="w-full flex justify-center my-6">
-                <AdsterraAd type={8} />
-              </div>
 
               {/* Fandom Interactive Comments & Nested Replies */}
               <NewsCommentsSection articleId={selectedArticle.id} articleTitle={selectedArticle.title} />
