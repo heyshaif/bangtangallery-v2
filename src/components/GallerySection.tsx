@@ -6,7 +6,7 @@ import MemberEmojiPicker, { loadBiasEmoji } from './MemberEmojiPicker';
 import { useRef } from 'react';
 import { 
   Search, Download, Share2, ZoomIn, ChevronLeft, ChevronRight, X, 
-  Sparkles, CheckCircle2, Heart, MessageSquare, Plus, UploadCloud, 
+  CheckCircle2, Heart, MessageSquare, Plus, UploadCloud, 
   Send, Bookmark, AlertCircle, Eye, CornerDownRight, Tag
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -583,20 +583,10 @@ export default function GallerySection({ items, initialCategory = 'All' }: { ite
   return (
     <div className="space-y-8 animate-fade-in relative">
       
-      {/* HEADER CONTROLS */}
+      {/* HEADER CONTROLS — Batch 231: the "HD CONCEPT SPACE /
+          Bangtan Photo Sandbox" title block is removed at the
+          owner's word; the search + filters stay. */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-white/5 pb-6">
-        <div>
-          <span className="text-[10px] font-mono text-purple-400 tracking-wider uppercase flex items-center gap-1 mb-1">
-            🖼️ HD CONCEPT SPACE <Sparkles className="w-3.5 h-3.5 text-purple-400 fill-purple-400/20" />
-          </span>
-          <h2 className="text-xl md:text-2xl font-sans font-black text-white uppercase tracking-wider">
-            Bangtan Photo Sandbox
-          </h2>
-          <p className="text-gray-400 text-xs max-w-xl">
-            Explore authentic HD editorial shoots. Users can upload images directly, review tags, comment replies, and copy share coordinates.
-          </p>
-        </div>
-
         <div className="flex w-full md:w-auto items-center gap-3">
           <div className="relative flex-grow md:w-64">
             <span className="absolute inset-y-0 left-3 flex items-center text-gray-500">

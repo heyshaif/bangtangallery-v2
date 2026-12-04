@@ -68,7 +68,7 @@ export default function WelcomePopup({ onAccept }: WelcomePopupProps) {
             {/* Title & Subtitle */}
             <div className="space-y-2">
               <h1 className="text-2xl md:text-3xl font-sans font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-pink-200 to-cyan-300 drop-shadow-sm tracking-tight flex items-center justify-center gap-2">
-                💜 Welcome to Bangtan Gallery
+                Welcome to Bangtan Gallery
               </h1>
               <p className="text-cyan-300 text-xs font-mono font-bold tracking-widest uppercase">
                 The Ultimate Digital Home for ARMY Worldwide
@@ -91,7 +91,7 @@ export default function WelcomePopup({ onAccept }: WelcomePopupProps) {
                   <strong className="text-purple-300">Community Respect</strong>: Strictly no hate speech, shipping wars, toxicity, or commercial exploitation. Maintain standard positive vibes.
                 </li>
                 <li>
-                  <strong className="text-purple-300">Borahae Spirit</strong>: We trust and love each other for a very long time. Spread purple light! 💜
+                  <strong className="text-purple-300">Borahae Spirit</strong>: We trust and love each other for a very long time. Spread purple light!
                 </li>
               </ul>
               <p className="text-xs text-gray-500 text-center italic pt-2">
@@ -111,7 +111,7 @@ export default function WelcomePopup({ onAccept }: WelcomePopupProps) {
                 onClick={handleAcceptChoice}
                 className="px-5 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-xs font-mono font-bold text-white hover:brightness-110 active:scale-[0.98] transition-all shadow-[0_0_20px_rgba(168,85,247,0.3)] border border-purple-400/20"
               >
-                💜 Yes, Borahae!
+                Yes, Borahae!
               </button>
             </div>
           </motion.div>

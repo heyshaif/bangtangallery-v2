@@ -3,49 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence, type Variants } from 'motion/react';
+import React, { useState, useEffect } from 'react';
 
-const slideVariants: Variants = {
-  enter: (direction: number) => ({
-    x: direction > 0 ? 80 : -80,
-    opacity: 0,
-    filter: 'blur(4px)',
-    scale: 0.98
-  }),
-  center: {
-    x: 0,
-    opacity: 1,
-    filter: 'blur(0px)',
-    scale: 1,
-    transition: {
-      duration: 0.5,
-      ease: [0.16, 1, 0.3, 1]
-    }
-  },
-  exit: (direction: number) => ({
-    x: direction < 0 ? 80 : -80,
-    opacity: 0,
-    filter: 'blur(4px)',
-    scale: 0.98,
-    transition: {
-      duration: 0.4,
-      ease: [0.16, 1, 0.3, 1]
-    }
-  })
-};
-import { 
-  Calendar, 
-  MapPin, 
-  ChevronLeft, 
-  ChevronRight, 
-  Compass, 
-  Sparkles, 
-  Activity, 
-  Music,
-  Clock,
-  Ticket
-} from 'lucide-react';
+import { MapPin, Calendar, Ticket } from 'lucide-react';
 
 interface ConcertSchedule {
   id: string;
@@ -287,10 +247,7 @@ interface TourCountdownCarouselProps {
 
 export default function TourCountdownCarousel({ config }: TourCountdownCarouselProps = {}) {
   const [selectedRegion, setSelectedRegion] = useState<'ALL' | 'EUROPE' | 'NORTH AMERICA' | 'ASIA & AUSTRALIA'>('ALL');
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [slideDirection, setSlideDirection] = useState(1);
   const [timeLeft, setTimeLeft] = useState<{ d: number; h: number; m: number; s: number }>({ d: 0, h: 0, m: 0, s: 0 });
-  const autoPlayRef = useRef<NodeJS.Timeout | null>(null);
 
   // MERGE, never replace (owner request): the built-in tour schedule
   // always stays, and anything the owner adds or edits in Admin Panel
@@ -305,7 +262,7 @@ export default function TourCountdownCarousel({ config }: TourCountdownCarouselP
   })();
 
   // Filter list by selected region, earliest date first — so the
-  // upcoming stops always lead the carousel (owner request).
+  // upcoming stops always lead (owner request).
   const filteredSchedules = activeEvents
     .filter(item =>
       selectedRegion === 'ALL' ? true : item.region === selectedRegion
@@ -313,25 +270,22 @@ export default function TourCountdownCarousel({ config }: TourCountdownCarouselP
     .slice()
     .sort((a, b) => new Date(a.targetDate).getTime() - new Date(b.targetDate).getTime());
 
-  // Open on the NEXT UPCOMING stop (first date still in the future) so
-  // the countdown always targets a live upcoming concert instead of a
-  // finished one sitting at 00. Runs on mount and on region switch;
-  // past stops stay reachable with the prev/next arrows.
-  useEffect(() => {
-    const now = Date.now();
-    const idx = filteredSchedules.findIndex(item => new Date(item.targetDate).getTime() > now);
-    setCurrentIndex(idx === -1 ? 0 : idx);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedRegion]);
+  // Batch 232 — TIMER, not a carousel: the timer always targets the
+  // NEXT upcoming stop for the selected region (first future date,
+  // else the first stop). No photo card, no arrows, no dots, no
+  // autoplay — the owner asked for this section to look different
+  // from the old carousel ("ei erkm thakbena ar") and to BE a timer.
+  const activeConcert =
+    filteredSchedules.find(item => new Date(item.targetDate).getTime() > Date.now()) ||
+    filteredSchedules[0] ||
+    null;
 
-  const activeConcert = filteredSchedules[currentIndex] || null;
-
-  // Real-time live countdown updating
+  // Real-time live countdown, ticking every second.
   useEffect(() => {
     if (!activeConcert) return;
 
-    const interval = setInterval(() => {
-      const now = new Date().getTime();
+    const tick = () => {
+      const now = Date.now();
       const target = new Date(activeConcert.targetDate).getTime();
       const diff = target - now;
 
@@ -344,259 +298,92 @@ export default function TourCountdownCarousel({ config }: TourCountdownCarouselP
         const s = Math.floor((diff % (1000 * 60)) / 1000);
         setTimeLeft({ d, h, m, s });
       }
-    }, 1000);
+    };
 
+    tick();
+    const interval = setInterval(tick, 1000);
     return () => clearInterval(interval);
   }, [activeConcert]);
 
-  // Autoplay functionality: cycle through concerts automatically
-  useEffect(() => {
-    resetAutoplay();
-    return () => stopAutoplay();
-  }, [currentIndex, selectedRegion]);
-
-  const startAutoplay = () => {
-    stopAutoplay();
-    autoPlayRef.current = setInterval(() => {
-      handleNext();
-    }, 8000); // 8 seconds per slide
-  };
-
-  const stopAutoplay = () => {
-    if (autoPlayRef.current) {
-      clearInterval(autoPlayRef.current);
-    }
-  };
-
-  const resetAutoplay = () => {
-    startAutoplay();
-  };
-
-  const handleNext = () => {
-    if (filteredSchedules.length <= 1) return;
-    setSlideDirection(1);
-    setCurrentIndex(prev => (prev + 1) % filteredSchedules.length);
-  };
-
-  const handlePrev = () => {
-    if (filteredSchedules.length <= 1) return;
-    setSlideDirection(-1);
-    setCurrentIndex(prev => (prev - 1 + filteredSchedules.length) % filteredSchedules.length);
-  };
-
   if (!activeConcert) return null;
 
-  return (
-    <div className="w-full bg-[#0a0516] border border-white/5 rounded-3xl p-6 md:p-8 relative overflow-hidden shadow-[0_15px_40px_rgba(139,92,246,0.07)]">
-      {/* Decorative backing spotlights */}
-      <div className="absolute top-0 right-0 w-80 h-80 bg-purple-500/10 rounded-full blur-[100px] pointer-events-none" />
-      <div className="absolute bottom-0 left-0 w-80 h-80 bg-cyan-500/5 rounded-full blur-[120px] pointer-events-none" />
+  const units = [
+    { value: timeLeft.d, label: 'Days' },
+    { value: timeLeft.h, label: 'Hours' },
+    { value: timeLeft.m, label: 'Mins' },
+    { value: timeLeft.s, label: 'Secs', accent: true },
+  ];
 
-      {/* HEADER ROW */}
-      <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-white/[0.04] pb-5 mb-6">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="p-1 px-2.5 rounded-full bg-purple-500/10 text-purple-300 font-mono text-[9px] font-bold uppercase tracking-widest border border-purple-500/15">
-              Live Starlight Route
-            </span>
-            <span className="w-2 h-2 rounded-full bg-purple-500 animate-ping" />
-          </div>
-          <h2 className="text-xl md:text-2xl font-sans font-extrabold text-white mt-1 flex items-center gap-2 tracking-tight">
-            {config?.title || "ARIRANG World Tour Countdown"} <Activity className="w-5 h-5 text-purple-400" />
+  return (
+    <div className="w-full bg-[#0a0516] border border-white/5 rounded-3xl px-5 py-8 md:p-10 relative overflow-hidden text-center shadow-[0_15px_40px_rgba(139,92,246,0.07)]">
+      {/* Soft glow, kept from the old design */}
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-96 h-40 bg-purple-500/10 rounded-full blur-[100px] pointer-events-none" />
+
+      <div className="relative z-10 space-y-5">
+        {/* Eyebrow */}
+        <p className="text-[10px] font-mono font-bold uppercase tracking-[0.3em] text-purple-400">
+          ARIRANG World Tour • Next Show
+        </p>
+
+        {/* The show */}
+        <div className="space-y-1">
+          <h2 className="text-3xl md:text-4xl font-sans font-extrabold text-white tracking-tight">
+            {activeConcert.city}, {activeConcert.country}
           </h2>
-          <p className="text-gray-400 text-xs mt-0.5 font-sans">
-            {config?.subtitle || "Real-time daily countdown coordinate to upcoming spectacular concert stadiums around the globe."}
+          <p className="text-gray-400 text-sm flex items-center justify-center gap-1.5 flex-wrap">
+            <MapPin className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+            {activeConcert.venue}
+            <span className="text-gray-600">•</span>
+            <Calendar className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+            {activeConcert.dateStr}
           </p>
         </div>
 
-        {/* REGIONAL FLUID CONTROLS */}
-        <div className="flex flex-wrap gap-1.5 bg-black/40 p-1 rounded-xl border border-white/5 self-start">
+        {/* THE TIMER — big digits, colon separators, seconds in yellow */}
+        <div className="flex items-start justify-center gap-1 sm:gap-2 pt-1" role="timer" aria-label={`Countdown to ${activeConcert.city}`}>
+          {units.map((unit, i) => (
+            <React.Fragment key={unit.label}>
+              {i > 0 && (
+                <span className="text-3xl sm:text-5xl md:text-6xl font-mono font-black text-gray-600 leading-none pt-0.5 sm:pt-1" aria-hidden="true">:</span>
+              )}
+              <div className="flex flex-col items-center min-w-[64px] sm:min-w-[92px]">
+                <span className={`text-4xl sm:text-6xl md:text-7xl font-mono font-black leading-none tabular-nums ${unit.accent ? 'text-yellow-400' : 'text-white'}`}>
+                  {String(unit.value).padStart(2, '0')}
+                </span>
+                <span className="text-[9px] sm:text-[10px] font-mono text-gray-500 uppercase tracking-widest mt-2">
+                  {unit.label}
+                </span>
+              </div>
+            </React.Fragment>
+          ))}
+        </div>
+
+        {/* Region picker + ticket button */}
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
           {(['ALL', 'EUROPE', 'NORTH AMERICA', 'ASIA & AUSTRALIA'] as const).map(region => (
             <button
               key={region}
               onClick={() => setSelectedRegion(region)}
-              className={`px-3 py-1.5 rounded-lg text-[9px] font-mono uppercase font-extrabold transition-all cursor-pointer ${
-                selectedRegion === region 
-                  ? 'bg-purple-650 text-white shadow shadow-purple-500/20' 
-                  : 'text-gray-400 hover:bg-white/5 hover:text-white'
+              className={`px-3 py-1.5 rounded-full text-[10px] font-mono uppercase font-extrabold transition-all cursor-pointer border ${
+                selectedRegion === region
+                  ? 'bg-purple-600 text-white border-purple-500/40 shadow shadow-purple-500/20'
+                  : 'text-gray-400 hover:bg-white/5 hover:text-white border-white/10'
               }`}
             >
               {region}
             </button>
           ))}
+          <a
+            href={config?.buttonLink || "https://ibighit.com/bts"}
+            target="_blank"
+            rel="noreferrer"
+            className="px-4 py-1.5 rounded-full bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-mono text-[10px] font-extrabold shadow shadow-purple-500/20 active:scale-95 transition-all inline-flex items-center gap-1.5"
+          >
+            <Ticket className="w-3.5 h-3.5" />
+            {config?.buttonText || "Official Tickets Inquiry"}
+          </a>
         </div>
       </div>
-
-      {/* CAROUSEL BODY PART WITH ANIMATION */}
-      <AnimatePresence mode="wait" custom={slideDirection}>
-        <motion.div
-          key={activeConcert.id}
-          custom={slideDirection}
-          variants={slideVariants}
-          initial="enter"
-          animate="center"
-          exit="exit"
-          className="relative z-10 grid grid-cols-1 lg:grid-cols-5 gap-6 items-stretch w-full"
-        >
-          
-          {/* LEFT COLUMN: CONCERT GRAPHIC OR DECOR (2 spans) */}
-        <div className="on-media lg:col-span-2 relative rounded-2xl overflow-hidden min-h-[220px] lg:min-h-[320px] border border-white/10 group bg-black/30">
-          <img 
-            src={activeConcert.imageUrl} 
-            alt={activeConcert.city} 
-            className="absolute inset-0 w-full h-full object-cover opacity-60 group-hover:scale-105 transition-transform duration-700 pointer-events-none"
-            referrerPolicy="no-referrer"
-          />
-          {/* Neon vertical overlay */}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/99 via-black/40 to-transparent" />
-          
-          {/* Metadata badges overlay info */}
-          <div className="absolute inset-x-0 bottom-0 p-5 space-y-2 pointer-events-none">
-            <span className="px-2 py-0.5 text-[9px] font-mono text-cyan-400 border border-cyan-500/30 bg-cyan-950/40 rounded">
-              {activeConcert.region} Segment
-            </span>
-
-            <div className="space-y-0.5 pt-1">
-              <h3 className="text-xl font-extrabold text-white tracking-tight flex items-center gap-1.5">
-                <MapPin className="w-4 h-4 text-purple-400 shrink-0" />
-                {activeConcert.city}, {activeConcert.country}
-              </h3>
-              <p className="text-gray-300 text-xs font-medium font-sans">
-                {activeConcert.venue}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 pt-2 border-t border-white/5 mt-1 font-mono text-[10px] text-gray-400">
-              <Calendar className="w-3.5 h-3.5 text-purple-400" />
-              <span>{activeConcert.dateStr}</span>
-            </div>
-          </div>
-          
-          {/* Floating ticket label */}
-          <div className="absolute top-4 right-4 bg-purple-600/90 text-white font-mono text-[9px] rounded-full px-2.5 py-1 font-bold flex items-center gap-1 shadow-lg shadow-purple-900/40 uppercase">
-            <Ticket className="w-3 h-3 text-white" /> Live Stadium
-          </div>
-        </div>
-
-        {/* RIGHT COLUMN: HIGH-CONTRAST DIGITAL COUNTDOWN MODULE (3 spans) */}
-        <div className="lg:col-span-3 flex flex-col justify-between p-6 rounded-2xl bg-[#0e0a1f]/80 border border-purple-500/10 relative">
-          
-          {/* Header segment */}
-          <div className="space-y-2">
-            <span className="text-[10px] font-mono text-purple-400 tracking-widest uppercase block">
-              Active Countdown Segment Coordinates
-            </span>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-sans text-white/90">Next Scheduled Performance:</span>
-              <span className="text-xs font-mono font-bold text-cyan-400 bg-cyan-950/40 border border-cyan-500/20 px-2 py-0.5 rounded">
-                {activeConcert.city} Stage
-              </span>
-            </div>
-          </div>
-
-          {/* ACTIVE NEON SEGMENT COUNTERS */}
-          <div className="my-6 grid grid-cols-4 gap-2.5 sm:gap-4 text-center">
-            {/* Days block */}
-            <div className="bg-black/40 border border-white/[0.04] rounded-xl p-3 sm:p-4 flex flex-col justify-center relative group overflow-hidden">
-              <div className="absolute bottom-0 inset-x-0 h-1 bg-purple-500 scale-x-0 group-hover:scale-x-100 transition-transform origin-center" />
-              <span className="text-2xl sm:text-4xl font-mono font-black text-white leading-none tracking-tight">
-                {String(timeLeft.d).padStart(2, '0')}
-              </span>
-              <span className="text-[9px] sm:text-[10px] font-mono text-gray-500 uppercase mt-2 select-none">Days</span>
-            </div>
-
-            {/* Hours block */}
-            <div className="bg-black/40 border border-white/[0.04] rounded-xl p-3 sm:p-4 flex flex-col justify-center relative group overflow-hidden">
-              <div className="absolute bottom-0 inset-x-0 h-1 bg-cyan-400 scale-x-0 group-hover:scale-x-100 transition-transform origin-center" />
-              <span className="text-2xl sm:text-4xl font-mono font-black text-white leading-none tracking-tight">
-                {String(timeLeft.h).padStart(2, '0')}
-              </span>
-              <span className="text-[9px] sm:text-[10px] font-mono text-gray-500 uppercase mt-2 select-none">Hours</span>
-            </div>
-
-            {/* Minutes block */}
-            <div className="bg-black/40 border border-white/[0.04] rounded-xl p-3 sm:p-4 flex flex-col justify-center relative group overflow-hidden">
-              <div className="absolute bottom-0 inset-x-0 h-1 bg-pink-400 scale-x-0 group-hover:scale-x-100 transition-transform origin-center" />
-              <span className="text-2xl sm:text-4xl font-mono font-black text-white leading-none tracking-tight">
-                {String(timeLeft.m).padStart(2, '0')}
-              </span>
-              <span className="text-[9px] sm:text-[10px] font-mono text-gray-500 uppercase mt-2 select-none">Mins</span>
-            </div>
-
-            {/* Seconds block */}
-            <div className="bg-black/40 border border-white/[0.04] rounded-xl p-3 sm:p-4 flex flex-col justify-center relative group overflow-hidden">
-              <div className="absolute bottom-0 inset-x-0 h-1 bg-yellow-400 scale-x-0 group-hover:scale-x-100 transition-transform origin-center" />
-              <span className="text-2xl sm:text-4xl font-mono font-black text-yellow-400 leading-none tracking-tight">
-                {String(timeLeft.s).padStart(2, '0')}
-              </span>
-              <span className="text-[9px] sm:text-[10px] font-mono text-gray-500 uppercase mt-2 select-none">Secs</span>
-            </div>
-          </div>
-
-          {/* Action Row - Sliders, indicators, ticket button */}
-          <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-4 pt-4 border-t border-white/[0.04]">
-            
-            {/* Pagination Controls */}
-            <div className="flex items-center gap-3">
-              {/* Previous button */}
-              <button
-                onClick={() => { stopAutoplay(); handlePrev(); }}
-                className="p-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10 active:scale-90 transition-all cursor-pointer"
-                title="Previous Scheduled Venue"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-
-              {/* Dots tracker */}
-              <div className="flex items-center gap-1.5">
-                {filteredSchedules.map((_, dotIdx) => (
-                  <button
-                    key={dotIdx}
-                    onClick={() => {
-                      stopAutoplay();
-                      setSlideDirection(dotIdx > currentIndex ? 1 : -1);
-                      setCurrentIndex(dotIdx);
-                    }}
-                    className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                      currentIndex === dotIdx ? 'w-4 bg-purple-400' : 'w-1.5 bg-gray-650 hover:bg-gray-500'
-                    }`}
-                  />
-                ))}
-              </div>
-
-              {/* Next button */}
-              <button
-                onClick={() => { stopAutoplay(); handleNext(); }}
-                className="p-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10 active:scale-90 transition-all cursor-pointer"
-                title="Next Scheduled Venue"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Custom Interactive Status Box / Ticket trigger */}
-            <div className="flex items-center justify-between sm:justify-end gap-3 text-xs">
-              <div className="text-right hidden sm:block">
-                <span className="text-[10px] font-mono text-gray-500 block uppercase">Starlight Arena Queue</span>
-                <span className="text-[9px] font-mono text-purple-400 font-bold block">ARMY Ticket Booth active</span>
-              </div>
-              <a
-                href={config?.buttonLink || "https://ibighit.com/bts"}
-                target="_blank"
-                rel="noreferrer"
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-650 to-pink-650 hover:from-purple-600 hover:to-pink-600 text-white font-mono text-[10px] font-extrabold shadow shadow-purple-500/20 active:scale-95 transition-all text-center"
-              >
-                {config?.buttonText || "Official Tickets Inquiry"}
-              </a>
-            </div>
-
-          </div>
-
-        </div>
-
-      </motion.div>
-      </AnimatePresence>
-
     </div>
   );
 }

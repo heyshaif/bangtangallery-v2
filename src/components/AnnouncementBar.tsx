@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 
 // Batch 79 — Announcement Bar: a slim notice strip above the
@@ -19,9 +19,32 @@ const BACKGROUNDS: Record<string, string> = {
 
 export default function AnnouncementBar({ config }: { config: any }) {
   const [hidden, setHidden] = useState(false);
+  // Batch 231 — marquee overflow check: the text scrolls left only
+  // when it is actually too long for the bar (owner: "likha bame
+  // jabe, ektu scroll korba, na dan theke"); a short text stays put.
+  const maskRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLSpanElement>(null);
+  const [overflows, setOverflows] = useState(false);
+
+  const text = config ? String(config.announcementText || '').trim() : '';
+
+  // Batch 233 — the overflow effect MUST run on every render, before
+  // any early return: it used to sit after the returns, so when the
+  // config loaded the component suddenly ran one more hook than on
+  // the first paint — React crashed the WHOLE app (black screen).
+  // The check() itself guards for the refs being null (bar hidden).
+  useEffect(() => {
+    const check = () => {
+      const m = maskRef.current;
+      const t = textRef.current;
+      if (m && t) setOverflows(t.scrollWidth > m.clientWidth + 4);
+    };
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
+  }, [text]);
 
   if (!config || config.announcementEnabled !== true) return null;
-  const text = String(config.announcementText || '').trim();
   if (!text) return null;
 
   const version = Number(config.announcementVersion || 1);
@@ -55,11 +78,28 @@ export default function AnnouncementBar({ config }: { config: any }) {
       role="region"
       aria-label="Announcement"
     >
-      <div className="max-w-7xl mx-auto flex items-center justify-center gap-2 px-8 py-2">
+      {/* Batch 231 — the text is LEFT-aligned and scrolls left
+          gently when it overflows (owner: "likha bame jabe, ektu
+          scroll korba, na dan theke"): it starts at the left edge
+          and drifts left, then jumps back — it never enters from
+          the right. The 📣, the link and the ✕ stay fixed. */}
+      <div className="max-w-7xl mx-auto flex items-center gap-2 px-8 py-2">
         <span className="text-[12px] leading-none shrink-0">📣</span>
-        <p className="text-[12px] sm:text-[13px] font-bold leading-snug text-center truncate">
-          {text}
-        </p>
+        <div ref={maskRef} className="flex-1 min-w-0 overflow-hidden">
+          {/* Batch 234 — the text LOOPS left (owner: "loop e dab, to
+              bam e jbe"): when it overflows, a second identical copy
+              renders after the first (each with right padding), and
+              the row slides -50% — seamless, starting at the left
+              edge. A short text stays a single static copy. */}
+          <span
+            className={`inline-flex whitespace-nowrap text-[12px] sm:text-[13px] font-bold leading-snug ${overflows ? 'pg-announce-loop' : ''}`}
+          >
+            <span ref={textRef} className="pr-12">{text}</span>
+            {overflows && (
+              <span className="pr-12" aria-hidden="true">{text}</span>
+            )}
+          </span>
+        </div>
         {link && (
           <a
             href={link}

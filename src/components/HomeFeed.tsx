@@ -147,36 +147,10 @@ export default function HomeFeed({ config }: HomeFeedProps) {
   return (
     <div id="home-controlled-feed" className="space-y-8 animate-fade-in relative z-10 font-sans">
       
-      {/* HEADER CMS DECK */}
-      <div className="p-6 rounded-3xl border border-purple-500/10 bg-[#090412]/80 backdrop-blur-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-        <div>
-          <span className="text-[10px] font-mono text-purple-400 tracking-widest uppercase flex items-center gap-1.5 mb-1.5">
-            🌌 DYNAMIC FAN HUB <Sparkles className="w-3.5 h-3.5 text-purple-400 animate-pulse fill-purple-400/20" />
-          </span>
-          <h2 className="text-2xl md:text-3xl font-black text-white uppercase tracking-wider">
-            Official Broadcasts & Streams
-          </h2>
-          <p className="text-gray-400 text-xs max-w-xl">
-            Live updates curated from the Admin Control Panel. Enjoy official stream reveals, exclusive comeback news, and anniversary announcements in real-time.
-          </p>
-        </div>
-
-        {/* Global Statistics Indicators */}
-        <div className="grid grid-cols-2 gap-6 border-l border-white/10 pl-6 text-xs font-mono">
-          <div>
-            <span className="text-gray-500 block uppercase">Video releases</span>
-            <span className="text-red-400 mt-0.5 font-bold block">
-              {unifiedFeed.filter(x => x.type === 'video').length} Live
-            </span>
-          </div>
-          <div>
-            <span className="text-gray-500 block uppercase">News articles</span>
-            <span className="text-yellow-400 mt-0.5 font-bold block">
-              {unifiedFeed.filter(x => x.type === 'news').length} Live
-            </span>
-          </div>
-        </div>
-      </div>
+      {/* Batch 231 — the "DYNAMIC FAN HUB / Official Broadcasts &
+          Streams" header deck (title + subtitle + live counts) is
+          removed entirely at the owner's word ("ei src bad"); the
+          filter tabs + search + feed below stay. */}
 
       {/* FILTER & SEARCH CONTROL BAR */}
       <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-4 border-b border-white/5 pb-5">

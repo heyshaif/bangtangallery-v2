@@ -160,7 +160,20 @@ body {
 .light .bg-black\/60,
 .light .bg-black\/50,
 .light .bg-black\/45,
-.light .bg-black\/40 {
+.light .bg-black\/40,
+.light .bg-black\/10,
+.light .bg-black\/15,
+.light .bg-black\/20,
+.light .bg-black\/25,
+.light .bg-black\/30,
+.light .bg-black\/35,
+.light .bg-black\/55,
+.light .bg-black\/70,
+.light .bg-black\/75,
+.light .bg-black\/80,
+.light .bg-black\/85,
+.light .bg-black\/90,
+.light .bg-black\/95 {
   background-color: rgba(255, 255, 255, 0.8) !important;
   color: #1a0f30 !important;
 }
@@ -1266,4 +1279,94 @@ a.spotify-badge:hover { background-color: rgba(29, 185, 84, 0.32); }
 .light [class*=" to-indigo-600 "], .light [class$=" to-indigo-600"],
 .light [class*=" to-indigo-700 "], .light [class$=" to-indigo-700"] {
   --tw-gradient-to: #db2777 !important;
+}
+
+/* Batch 231 + 234 — announcement text LOOPS left (owner: "loop e
+   dab, to bam e jbe"): the text is duplicated and the row slides
+   continuously left, seamless at -50%, starting at the left edge.
+   Pauses on hover. Only animates when the text overflows (see
+   AnnouncementBar.tsx). */
+@keyframes pg-announce-loop {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.pg-announce-loop {
+  animation: pg-announce-loop 18s linear infinite;
+}
+.pg-announce-loop:hover {
+  animation-play-state: paused;
+}
+
+/* Batch 234 — the full site goes LIGHT (owner: "full website
+   ekdom halka kore dao vari theke", light like the demo; the
+   default theme is now 'light'). The blanket rules above never
+   covered the hardcoded dark hex backgrounds, so in light mode
+   whole panels stayed near-black while their text went dark —
+   unreadable. These overrides flatten every dark hex panel to
+   white. Photo scrims (from-black/* gradient stops) are NOT
+   touched: they sit over photos and their text stays white
+   (see .on-media below). */
+.light [class*="bg-[#090515]"],
+.light [class*="bg-[#0b0515]"],
+.light [class*="bg-[#0d071b]"],
+.light [class*="bg-[#0a0513]"],
+.light [class*="bg-[#160c29]"],
+.light [class*="bg-[#0d071a]"],
+.light [class*="bg-[#120b1f]"],
+.light [class*="bg-[#04020a]"],
+.light [class*="bg-[#140b24]"],
+.light [class*="bg-[#0a0516]"],
+.light [class*="bg-[#180e2d]"],
+.light [class*="bg-[#160d26]"],
+.light [class*="bg-[#0e0a1f]"],
+.light [class*="bg-[#0c051a]"],
+.light [class*="bg-[#0a061b]"],
+.light [class*="bg-[#090312]"],
+.light [class*="bg-[#090212]"],
+.light [class*="bg-[#06020c]"],
+.light [class*="bg-[#150a26]"],
+.light [class*="bg-[#0c0617]"],
+.light [class*="bg-[#0a0518]"],
+.light [class*="bg-[#090412]"],
+.light [class*="bg-[#0a0014]"],
+.light [class*="bg-[#07000e]"],
+.light [class*="bg-[#070412]"] {
+  background-color: #ffffff !important;
+}
+
+/* Batch 234 — dark gradient panels: the news article body
+   (from-[#100824] to-[#04010a]) and the other dark hex
+   gradient stops flatten to white. */
+.light .news-article-view {
+  background: #ffffff !important;
+}
+.light [class*="from-[#100824]"] { --tw-gradient-from: #ffffff !important; }
+.light [class*="to-[#04010a]"] { --tw-gradient-to: #ffffff !important; }
+.light [class*="from-[#1c082e]"] { --tw-gradient-from: #ffffff !important; }
+.light [class*="from-[#1b0533]"] { --tw-gradient-from: #ffffff !important; }
+.light [class*="from-[#180d30]"] { --tw-gradient-from: #ffffff !important; }
+.light [class*="from-[#150a2f]"] { --tw-gradient-from: #ffffff !important; }
+.light [class*="from-[#120a2c]"] { --tw-gradient-from: #ffffff !important; }
+.light [class*="to-[#0a0114]"] { --tw-gradient-to: #ffffff !important; }
+.light [class*="to-[#080313]"] { --tw-gradient-to: #ffffff !important; }
+.light [class*="to-[#040109]"] { --tw-gradient-to: #ffffff !important; }
+.light [class*="to-[#040108]"] { --tw-gradient-to: #ffffff !important; }
+
+/* Batch 234 — text ON photos stays white in light mode. The
+   blanket .light text rules would turn hero titles dark-on-dark
+   (the photo is dark, the scrim is dark). Scoped to .on-media
+   (the News hero, the Weverse photo cards, the featured card),
+   which out-specifies the blanket rules. */
+.light .on-media .text-white,
+.light .on-media h2 {
+  color: #ffffff !important;
+}
+.light .on-media .text-slate-200 {
+  color: #e4e4e7 !important;
+}
+.light .on-media .text-slate-300 {
+  color: #d4d4d8 !important;
+}
+.light .on-media .text-purple-300 {
+  color: #d8b4fe !important;
 }

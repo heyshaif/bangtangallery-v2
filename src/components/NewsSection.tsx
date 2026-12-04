@@ -581,24 +581,54 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
   const renderContentWithAds = (content: string) => {
     if (!content) return null;
     const paragraphs = content.split('\n\n').filter(Boolean);
+    // Batch 222: in-content ad slots restored (Batch 221 removed them by
+    // mistake — the owner only wanted the cover banner moved to Downloads).
+    // Type 8 after the 2nd paragraph, Type 5 after the 5th; rendered
+    // after headings and paragraphs alike via this shared fragment.
+    const adSlots = (idx: number) => (
+      <>
+        {idx === 1 && (
+          <div className="my-4 flex justify-center">
+            <AdsterraAd type={8} />
+          </div>
+        )}
+        {idx === 4 && (
+          <div className="my-4 flex justify-center">
+            <AdsterraAd type={5} />
+          </div>
+        )}
+      </>
+    );
     return (
       <div className="space-y-5">
         {paragraphs.map((p, idx) => {
           // Inline image paragraph: a paragraph that is only
-          // ![img](url) renders as a centered, max-width photo inside the
-          // article body (Batch 217: capped at max-w-2xl, was full-width).
+          // ![img](url) renders as a FULL-WIDTH photo, BBC style
+          // (Batch 231, owner: "content full page erkm" with the BBC
+          // screenshots): the photo spans the whole article width
+          // with a "BANGTAN GALLERY" credit tag on it, like BBC's
+          // "GETTY IMAGES" chip. Replaces Batch 223's float-right
+          // treatment (the owner saw the small right-floated photos
+          // leaving empty space beside them). No caption line: the
+          // photos carry no caption text in the data, and captions
+          // are never invented.
           const imgMatch = p.trim().match(/^!\[img\]\((.+)\)$/);
           if (imgMatch) {
             return (
-              <figure key={idx} className="my-2 max-w-2xl mx-auto">
-                <img
-                  src={imgMatch[1]}
-                  alt="BTS — Bangtan Gallery"
-                  className="w-full rounded-2xl border border-white/10 object-cover"
-                  loading="lazy"
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                />
+              <figure key={idx} className="my-5">
+                <div className="relative rounded-2xl overflow-hidden border border-white/10">
+                  <img
+                    src={imgMatch[1]}
+                    alt="BTS — Bangtan Gallery"
+                    className="w-full object-cover"
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                  />
+                  <span className="absolute bottom-2 left-2 bg-black/70 text-white text-[10px] font-mono px-2 py-0.5 rounded">
+                    BANGTAN GALLERY
+                  </span>
+                </div>
               </figure>
             );
           }
@@ -606,16 +636,13 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
           // heading — render as a bold white subheading, asterisks
           // stripped (the old renderer showed the ** literally).
           const headingMatch = p.trim().match(/^\*\*([^*]+)\*\*$/);
-          // Batch 221: in-article ad slots REMOVED at the owner's ask
-          // (2026-12-03, from a live screenshot of the Love Is Blind
-          // article) — no ads inside news articles anymore. The ad
-          // moved to the middle of the Downloads page instead.
           if (headingMatch) {
             return (
               <React.Fragment key={idx}>
                 <h3 className="text-white font-bold text-base md:text-lg font-sans pt-2">
                   {renderBoldSegments(headingMatch[1], `h${idx}`)}
                 </h3>
+                {adSlots(idx)}
               </React.Fragment>
             );
           }
@@ -624,6 +651,7 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
             <p className="leading-relaxed text-white text-sm md:text-base font-sans">
               {renderParagraphWithLinks(p)}
             </p>
+            {adSlots(idx)}
           </React.Fragment>
           );
         })}
@@ -635,19 +663,14 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
     <div className="space-y-5 animate-fade-in font-sans">
       {!selectedArticle ? (
         <>
-          {/* Magazine Brand Header Block */}
+          {/* Magazine Brand Header Block — Batch 231: only the
+              "BANGTAN GALLERY NEWS PORTAL" title stays (owner: the
+              "Bangtan Editorial Portal" eyebrow and the subtitle are
+              removed). */}
           <div className="text-center pt-1 pb-5 border-b border-white/5 space-y-2">
-            <div className="flex justify-center items-center gap-2">
-              <span className="h-px w-8 bg-purple-500/50"></span>
-              <span className="text-purple-400 font-mono text-[10px] uppercase tracking-[0.3em] font-bold">Bangtan Editorial Portal</span>
-              <span className="h-px w-8 bg-purple-500/50"></span>
-            </div>
             <h1 className="text-2xl md:text-4xl font-extrabold tracking-tight text-white uppercase font-serif font-black">
               BANGTAN GALLERY NEWS PORTAL
             </h1>
-            <p className="text-xs text-gray-400 font-mono max-w-lg mx-auto leading-relaxed">
-              Your premium daily destination for verified schedules, fashion reports, exclusive comeback logs, and ARMY news.
-            </p>
           </div>
 
           {/* Search, Categories, and Tags Bar — Batch 186a: sticks under the header while scrolling, so the category buttons + search stay reachable on long news pages */}
@@ -912,9 +935,11 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
           )}
         </>
       ) : (
-        /* Batch 186 — full-page article: wide reading column + sticky right rail */
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 items-start animate-fade-in">
-          <div className="news-article-view lg:col-span-3 w-full rounded-2xl border border-white/5 bg-gradient-to-b from-[#100824] to-[#04010a] overflow-hidden p-5 md:p-6 space-y-4 font-sans">
+        /* Batch 231 — full-page article (owner: "content full page
+            erkm", BBC style): the sticky right rail is gone, the
+            article spans the whole width. */
+        <div className="animate-fade-in">
+          <div className="news-article-view w-full rounded-2xl border border-white/5 bg-gradient-to-b from-[#100824] to-[#04010a] overflow-hidden p-5 md:p-6 space-y-4 font-sans">
           {/* Back Button */}
           <button
             onClick={handleBackToGrid}
@@ -1023,66 +1048,34 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
                 </div>
               )}
 
+              {/* Rail Type 6 ad, moved into the flow (Batch 231):
+                  the article rail is gone, the unit stays on the
+                  article page. */}
+              <div className="my-4 space-y-1.5">
+                <p className="text-center text-[9px] font-mono tracking-[0.25em] text-zinc-500">ADVERTISEMENT</p>
+                <div className="w-full flex justify-center">
+                  <AdsterraAd type={6} />
+                </div>
+              </div>
+
+              {/* Bottom In-Article Ad Slot (Before Comments) — Batch 222:
+                  restored; Batch 221 removed it by mistake. Only the
+                  Type 7 cover banner was meant to move to Downloads. */}
+              <div className="my-4 flex justify-center">
+                <AdsterraAd type={8} />
+              </div>
+
               {/* Fandom Interactive Comments & Nested Replies */}
               <NewsCommentsSection articleId={selectedArticle.id} articleTitle={selectedArticle.title} />
             </div>
           </div>
           </div>
 
-          {/* Batch 186 — sticky article rail: Trending, ad, tags (same widgets as the portal) */}
-          <div className="lg:col-span-1 space-y-6 lg:sticky lg:top-32 self-start">
-            {/* Trending News Widget */}
-            <div className="side-widget p-5 rounded-2xl border border-purple-500/10 bg-purple-950/10 space-y-4">
-              <h3 className="text-xs font-mono font-bold uppercase tracking-widest text-purple-300 border-b border-purple-500/10 pb-2">
-                Trending
-              </h3>
-              <div className="space-y-4">
-                {trendingArticles.map((art, tIdx) => (
-                  <div
-                    key={art.id}
-                    onClick={() => handleReadArticle(art)}
-                    className="flex gap-3 group cursor-pointer"
-                  >
-                    <span className="text-xl font-serif font-black text-purple-500/30 group-hover:text-purple-400 transition-colors shrink-0 leading-none">
-                      {String(tIdx + 1).padStart(2, '0')}
-                    </span>
-                    <div className="min-w-0">
-                      <span className="text-[8px] font-mono text-purple-400 uppercase tracking-widest font-bold block">{art.category}</span>
-                      <h4 className="text-[11px] font-sans font-bold text-white group-hover:text-purple-300 transition-colors line-clamp-2 mt-0.5 leading-snug">
-                        {art.title}
-                      </h4>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Sidebar skyscraper ad */}
-            <div className="space-y-1.5">
-              <p className="text-center text-[9px] font-mono tracking-[0.25em] text-zinc-500">ADVERTISEMENT</p>
-              <div className="w-full flex justify-center">
-                <AdsterraAd type={6} />
-              </div>
-            </div>
-
-            {/* Popular Tags Widget */}
-            <div className="side-widget p-5 rounded-2xl border border-purple-500/10 bg-purple-950/10 space-y-3">
-              <h3 className="text-xs font-mono font-bold uppercase tracking-widest text-purple-300 border-b border-purple-500/10 pb-2">
-                Popular Tags
-              </h3>
-              <div className="flex flex-wrap gap-1.5">
-                {popularTags.map(tag => (
-                  <button
-                    key={tag}
-                    onClick={() => { setSearchTerm(tag.replace('#', '')); handleBackToGrid(); }}
-                    className="tag-chip px-2 py-0.5 text-[9px] font-mono text-purple-300 bg-purple-950/40 border border-purple-500/15 rounded hover:bg-purple-900/40 hover:text-white transition-all cursor-pointer"
-                  >
-                    {tag}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
+          {/* Batch 231 — the article rail (Trending + Popular Tags)
+              is removed with the full-page change; identical copies
+              stay on the portal. The rail's Type 6 ad is NOT deleted:
+              it moved into the article flow, before the Type 8
+              pre-comments ad (see below). */}
         </div>
       )}
     </div>

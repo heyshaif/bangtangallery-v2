@@ -410,7 +410,7 @@ export function AppContent() {
       }
     }
     return {
-      theme: 'arirang', // Batch 113: ARIRANG is the default for new visitors (owner's choice); a saved preference always wins
+      theme: 'light', // Batch 234: LIGHT is the default for new visitors now (owner: "full website ekdom halka kore dao vari theke", light like the demo); a saved preference always wins
       accentColor: 'purple',
       animationsEnabled: true,
       fontSize: 'base',
@@ -2304,9 +2304,8 @@ export function AppContent() {
                     <h2 className="text-2xl md:text-3xl font-sans font-extrabold text-white">
                       Meet BTS Septet (Seven Members)
                     </h2>
-                    <p className="text-gray-400 text-sm">
-                      Select any member profile to explore HD portraits, vital stats, complete biography, quotes and career journeys.
-                    </p>
+                    {/* Batch 231 — the "Select any member profile..."
+                        subtitle is removed at the owner's word. */}
                   </div>
 
                   {/* Members Profiles Cards Grid */}

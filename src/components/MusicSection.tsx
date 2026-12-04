@@ -678,18 +678,9 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
     <div className="min-h-screen bg-[#070412] text-stone-100 py-4 px-4 md:px-8 font-sans" id="spotify-music-page-root">
       <div className="max-w-7xl mx-auto space-y-6">
 
-        {/* Batch 211 header — every BTS album, 2013–2026, on Spotify */}
-        <div className="space-y-1">
-          <h1 className="text-xl md:text-2xl font-extrabold tracking-tight text-white">
-            🎵 BTS Music — Every Album, 2013–2026
-          </h1>
-          <p className="text-stone-400 text-xs">
-            Pick a year, tap an album — it plays on Spotify right here. No downloads, no uploads.
-          </p>
-          <p className="text-stone-500 text-[11px]">
-            Tip: log in to Spotify in your browser for full songs — otherwise you&apos;ll hear 30-second previews.
-          </p>
-        </div>
+        {/* Batch 231 — the Music header (title + subtitle + Spotify
+            tip) is removed entirely at the owner's word ("full katba").
+            The year navigation follows directly. */}
 
         {/* Batch 211 — year navigation (owner 2026-11-30): 2013 to
             2026, derived from each album's release year. Years with

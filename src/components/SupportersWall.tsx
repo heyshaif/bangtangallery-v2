@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Sparkles, Heart, Users, UserCheck, CheckCircle } from 'lucide-react';
+import { Sparkles, Heart, Users, UserCheck } from 'lucide-react';
 import { useBackend } from '../context/BackendContext';
 import CountrySelect from './CountrySelect';
 import { getSavedCountry, saveCountry, pinCountry } from '../utils/armyMap';
@@ -202,9 +202,9 @@ export default function SupportersWall() {
   }, [showSuccessParticles]);
 
   return (
-    <section className="p-6 md:p-8 rounded-3xl border border-white/10 bg-black/40 backdrop-blur-xl space-y-8 relative overflow-hidden">
-      
-      {/* Success Particles Layer */}
+    <section className="p-6 md:p-8 rounded-3xl border border-white/10 bg-black/40 backdrop-blur-xl space-y-6 relative overflow-hidden">
+
+      {/* Success Particles Layer — unchanged */}
       {showSuccessParticles && (
         <div className="absolute inset-0 pointer-events-none z-50 flex items-center justify-center">
           <motion.div
@@ -213,7 +213,7 @@ export default function SupportersWall() {
             exit={{ opacity: 0 }}
             className="text-center p-6 bg-[#05000a]/95 rounded-2xl border border-purple-500/30 shadow-[0_0_50px_rgba(168,85,247,0.4)] backdrop-blur-md"
           >
-            <motion.div 
+            <motion.div
               animate={{ rotate: 360 }}
               transition={{ repeat: Infinity, duration: 4, ease: 'linear' }}
               className="inline-block"
@@ -230,179 +230,165 @@ export default function SupportersWall() {
         </div>
       )}
 
-      {/* Header Info */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 border-b border-white/10 pb-6 relative z-10">
-        <div>
-          <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-purple-400 font-bold block mb-1">
-            💜 Global fandom coordinates
+      {/* Header — centred, with the live member count */}
+      <div className="text-center space-y-2 relative z-10">
+        <span className="text-[10px] font-mono uppercase tracking-[0.25em] text-purple-400 font-bold block">
+          💜 Global fandom coordinates
+        </span>
+        <h3 className="text-2xl md:text-3xl font-sans font-black text-white uppercase tracking-wider flex items-center justify-center gap-2">
+          Supporters Wall & Comunidad <Users className="w-6 h-6 text-purple-300" />
+        </h3>
+        <p className="text-gray-400 text-xs max-w-xl mx-auto">
+          Interactive, self-updating wall celebrating fans around the world. Become a supporter below to record your coordinates upon the wall!
+        </p>
+        {/* Stacked avatars + live count */}
+        <div className="flex items-center justify-center gap-3 pt-1">
+          <div className="flex -space-x-2.5">
+            {supporters.slice(0, 6).map(sup => (
+              <div
+                key={sup.id}
+                title={sup.username}
+                className={`w-9 h-9 rounded-full bg-gradient-to-tr ${sup.avatarBg} border-2 border-white/90 flex items-center justify-center text-base shadow-lg`}
+              >
+                {sup.avatarSeed}
+              </div>
+            ))}
+          </div>
+          <span className="text-sm font-sans font-black text-white">
+            {totalCount.toLocaleString()} Members
           </span>
-          <h3 className="text-xl md:text-2xl font-sans font-black text-white uppercase tracking-wider flex items-center gap-1.5">
-            Supporters Wall & Comunidad <Users className="w-5 h-5 text-purple-300" />
-          </h3>
-          <p className="text-gray-400 text-xs mt-1 md:max-w-xl">
-            Interactive, self-updating grid celebrating fans around the world. Become a supporter below to record your coordinates upon the wall!
-          </p>
-        </div>
-
-        {/* Real Dynamic Counter Box */}
-        <div className="p-3 px-5 rounded-2xl bg-white/5 border border-white/10 flex items-center gap-3.5 shadow-xl">
-          <div className="w-8 h-8 rounded-full bg-purple-500/20 flex items-center justify-center text-purple-300 animate-pulse">
-            <UserCheck className="w-4 h-4" />
-          </div>
-          <div>
-            <span className="text-[9px] font-mono uppercase text-gray-500 block leading-none">ARMY VERIFIED</span>
-            <span className="text-sm font-sans font-black text-white block mt-1 tracking-wider">
-              {totalCount.toLocaleString()} Members
-            </span>
-          </div>
+          <span className="text-[9px] font-mono uppercase text-gray-500 flex items-center gap-1">
+            <UserCheck className="w-3.5 h-3.5 text-purple-400" /> ARMY Verified
+          </span>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 relative z-10">
-        
-        {/* Supporters interactive grid list */}
-        <div className="lg:col-span-7 flex flex-col justify-between space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 h-[330px] overflow-y-auto pr-2 custom-scrollbar">
-            <AnimatePresence>
-              {supporters.map((sup, idx) => (
-                <motion.div
-                  key={sup.id}
-                  initial={{ opacity: 0, scale: 0.8, y: 15 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.8 }}
-                  transition={{ duration: 0.5, delay: idx * 0.04 }}
-                  whileHover={{ y: -5 }}
-                  className="p-3 bg-white/[0.02] border border-white/5 rounded-2xl flex flex-col items-center justify-center text-center relative group select-none hover:bg-white/[0.04]"
-                >
-                  {/* Decorative float glow */}
-                  <div className="absolute inset-0 bg-purple-500/0 group-hover:bg-purple-500/5 rounded-2xl transition-all duration-300 pointer-events-none" />
-
-                  {/* Avatar bubble */}
-                  <div className={`w-12 h-12 rounded-full bg-gradient-to-tr ${sup.avatarBg} flex items-center justify-center text-xl shadow-lg shadow-black/40 group-hover:scale-110 active:scale-95 transition-transform duration-300`}>
-                    <span>{sup.avatarSeed}</span>
+      {/* Supporters — horizontal message cards (the message is now
+          visible on the card, not hidden in a hover tooltip) */}
+      <div className="relative z-10">
+        <div className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1 snap-x snap-mandatory custom-scrollbar">
+          <AnimatePresence>
+            {supporters.map((sup, idx) => (
+              <motion.figure
+                key={sup.id}
+                initial={{ opacity: 0, scale: 0.8, y: 15 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.8 }}
+                transition={{ duration: 0.5, delay: idx * 0.04 }}
+                whileHover={{ y: -5 }}
+                className="snap-start shrink-0 w-[240px] sm:w-[260px] p-4 bg-white/[0.02] border border-white/5 rounded-2xl flex flex-col gap-2.5 text-left select-none hover:bg-white/[0.04]"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className={`w-10 h-10 rounded-full bg-gradient-to-tr ${sup.avatarBg} flex items-center justify-center text-lg shadow-lg shrink-0`}>
+                    {sup.avatarSeed}
                   </div>
-
-                  <h5 className="font-sans font-bold text-[11px] text-white mt-2.5 truncate w-full px-1">
-                    {sup.username}
-                  </h5>
-                  <span className="text-[8px] font-mono text-purple-400 uppercase tracking-widest mt-1 block">
-                    Bias: {sup.bias}
-                  </span>
-                  {sup.country && (
-                    <span className="text-[8px] font-mono text-pink-300/80 tracking-wide block">
-                      🌍 {sup.country}
+                  <div className="min-w-0">
+                    <figcaption className="font-sans font-bold text-xs text-white truncate">
+                      {sup.username}
+                    </figcaption>
+                    <span className="text-[9px] font-mono text-purple-400 uppercase tracking-widest block">
+                      Bias: {sup.bias}
                     </span>
-                  )}
-
-                  {/* Hover preview tooltip box */}
-                  <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-44 p-3 rounded-xl border border-white/10 bg-[#07000e] text-left opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity duration-300 shadow-2xl z-20">
-                    <div className="flex justify-between items-center border-b border-white/5 pb-1 mb-1.5 font-mono text-[8px] text-purple-400">
-                      <span>BIAS: {sup.bias}</span>
-                      <span>{sup.joinedDate}</span>
-                    </div>
-                    <p className="text-[10px] text-gray-300 leading-normal italic">
-                      &ldquo;{sup.message}&rdquo;
-                    </p>
                   </div>
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </div>
-          
-          <div className="p-3 rounded-xl bg-[#090011]/80 border border-purple-500/10 text-center text-[10px] font-mono text-purple-300">
-            💖 Showing latest real-time supporters &bull; updates instantly without full page reloads!
-          </div>
-        </div>
-
-        {/* Join form container */}
-        <div className="lg:col-span-5 p-5 bg-white/[0.02] border border-white/10 rounded-2xl flex flex-col justify-between">
-          <form onSubmit={handleJoin} className="space-y-4">
-            <div>
-              <h4 className="font-sans font-black text-xs text-white uppercase tracking-widest flex items-center gap-1">
-                Join Supporters Wall <Sparkles className="w-3.5 h-3.5 text-purple-400" />
-              </h4>
-              <p className="text-[10px] text-gray-400 mt-1">
-                Enter your username to place your supporter node directly alongside other ARMYs.
-              </p>
-            </div>
-
-            <div className="space-y-3.5">
-              {/* Username Input */}
-              <div className="space-y-1">
-                <label className="text-[9px] font-mono uppercase text-gray-500 block">ARMY Username Handle</label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    required
-                    placeholder="@BTS7"
-                    value={inputUsername}
-                    readOnly={!!profileHandle()}
-                    onChange={(e) => {
-                      setInputUsername(e.target.value);
-                      setErrorText('');
-                    }}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl py-2 px-3 text-xs text-white outline-none focus:border-purple-500 placeholder:text-gray-600 transition-colors"
-                  />
                 </div>
-              </div>
+                <blockquote className="text-[11px] text-gray-300 leading-relaxed italic line-clamp-3">
+                  &ldquo;{sup.message}&rdquo;
+                </blockquote>
+                <div className="flex items-center justify-between text-[9px] font-mono text-gray-500 mt-auto">
+                  <span>{sup.country ? `🌍 ${sup.country}` : ''}</span>
+                  <span>{sup.joinedDate}</span>
+                </div>
+              </motion.figure>
+            ))}
+          </AnimatePresence>
+        </div>
+      </div>
 
-              {/* Bias Radio selection */}
-              <div className="space-y-1">
-                <label className="text-[9px] font-mono uppercase text-gray-500 block">Select Bias Artist</label>
-                <select
-                  value={selectedBias}
-                  onChange={(e) => {
-                    setSelectedBias(e.target.value);
-                    const selected = e.target.value;
-                    setAvatarSeed(biasEmojis[selected] || '💜');
-                  }}
-                  className="w-full bg-[#0a0014] border border-white/10 rounded-xl py-2 px-3 text-xs text-white outline-none focus:border-purple-500 transition-colors custom-select"
-                >
-                  <option value="RM">RM 🐨</option>
-                  <option value="Jin">Jin 🐹</option>
-                  <option value="SUGA">SUGA 🐱</option>
-                  <option value="j-hope">j-hope 🐿️</option>
-                  <option value="Jimin">Jimin 🐥</option>
-                  <option value="V">V 🐯</option>
-                  <option value="Jungkook">Jungkook 🐰</option>
-                  <option value="All 7 Members">All 7 Members 💜</option>
-                </select>
-              </div>
+      {/* Join form — compact card */}
+      <div className="relative z-10 p-5 bg-white/[0.02] border border-white/10 rounded-2xl">
+        <form onSubmit={handleJoin} className="space-y-4">
+          <div>
+            <h4 className="font-sans font-black text-xs text-white uppercase tracking-widest flex items-center gap-1">
+              Join Supporters Wall <Sparkles className="w-3.5 h-3.5 text-purple-400" />
+            </h4>
+            <p className="text-[10px] text-gray-400 mt-1">
+              Enter your username to place your supporter node directly alongside other ARMYs.
+            </p>
+          </div>
 
-              {/* Country (Batch 91) — required; lights the ARMY World Map */}
-              <div className="space-y-1">
-                <label className="text-[9px] font-mono uppercase text-gray-500 block">Your Country *</label>
-                <CountrySelect value={inputCountry} onChange={setInputCountry} className="!py-2 !px-3 !text-xs !rounded-xl !bg-[#0a0014]" />
-              </div>
-
-              {/* Message Input */}
-              <div className="space-y-1">
-                <label className="text-[9px] font-mono uppercase text-gray-500 block">Personalized Message</label>
-                <textarea
-                  rows={2}
-                  maxLength={100}
-                  placeholder="Enter custom text..."
-                  value={inputMessage}
-                  onChange={(e) => setInputMessage(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl py-2 px-3 text-xs text-white outline-none focus:border-purple-500 placeholder:text-gray-600 transition-colors resize-none"
-                />
-              </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {/* Username Input */}
+            <div className="space-y-1">
+              <label className="text-[9px] font-mono uppercase text-gray-500 block">ARMY Username Handle</label>
+              <input
+                type="text"
+                required
+                placeholder="@BTS7"
+                value={inputUsername}
+                readOnly={!!profileHandle()}
+                onChange={(e) => {
+                  setInputUsername(e.target.value);
+                  setErrorText('');
+                }}
+                className="w-full bg-white/5 border border-white/10 rounded-xl py-2 px-3 text-xs text-white outline-none focus:border-purple-500 placeholder:text-gray-600 transition-colors"
+              />
             </div>
 
-            {errorText && (
-              <p className="text-[10px] text-rose-400 font-mono italic">{errorText}</p>
-            )}
+            {/* Bias selection */}
+            <div className="space-y-1">
+              <label className="text-[9px] font-mono uppercase text-gray-500 block">Select Bias Artist</label>
+              <select
+                value={selectedBias}
+                onChange={(e) => {
+                  setSelectedBias(e.target.value);
+                  const selected = e.target.value;
+                  setAvatarSeed(biasEmojis[selected] || '💜');
+                }}
+                className="w-full bg-[#0a0014] border border-white/10 rounded-xl py-2 px-3 text-xs text-white outline-none focus:border-purple-500 transition-colors custom-select"
+              >
+                <option value="RM">RM 🐨</option>
+                <option value="Jin">Jin 🐹</option>
+                <option value="SUGA">SUGA 🐱</option>
+                <option value="j-hope">j-hope 🐿️</option>
+                <option value="Jimin">Jimin 🐥</option>
+                <option value="V">V 🐯</option>
+                <option value="Jungkook">Jungkook 🐰</option>
+                <option value="All 7 Members">All 7 Members 💜</option>
+              </select>
+            </div>
 
-            <button
-              type="submit"
-              className="w-full py-2.5 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-lg transition-all duration-300 cursor-pointer flex items-center justify-center gap-1.5"
-            >
-              <Heart className="w-3.5 h-3.5 fill-white" />
-              <span>Record Support</span>
-            </button>
-          </form>
-        </div>
+            {/* Country (Batch 91) — required; lights the ARMY World Map */}
+            <div className="space-y-1">
+              <label className="text-[9px] font-mono uppercase text-gray-500 block">Your Country *</label>
+              <CountrySelect value={inputCountry} onChange={setInputCountry} className="!py-2 !px-3 !text-xs !rounded-xl !bg-[#0a0014]" />
+            </div>
 
+            {/* Message Input */}
+            <div className="space-y-1">
+              <label className="text-[9px] font-mono uppercase text-gray-500 block">Personalized Message</label>
+              <textarea
+                rows={2}
+                maxLength={100}
+                placeholder="Enter custom text..."
+                value={inputMessage}
+                onChange={(e) => setInputMessage(e.target.value)}
+                className="w-full bg-white/5 border border-white/10 rounded-xl py-2 px-3 text-xs text-white outline-none focus:border-purple-500 placeholder:text-gray-600 transition-colors resize-none"
+              />
+            </div>
+          </div>
+
+          {errorText && (
+            <p className="text-[10px] text-rose-400 font-mono italic">{errorText}</p>
+          )}
+
+          <button
+            type="submit"
+            className="w-full py-2.5 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-lg transition-all duration-300 cursor-pointer flex items-center justify-center gap-1.5"
+          >
+            <Heart className="w-3.5 h-3.5 fill-white" />
+            <span>Record Support</span>
+          </button>
+        </form>
       </div>
 
     </section>
