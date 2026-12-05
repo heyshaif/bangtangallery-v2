@@ -415,6 +415,20 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
     ? (displayArticles.find(a => a.id === selectedArticleIdOrSlug || getSlug(a.title) === selectedArticleIdOrSlug || a.slug === selectedArticleIdOrSlug) || null)
     : internalSelectedArticle;
 
+  // Batch 238: extra article photos live in the gallery BELOW the
+  // content (thumbnail click shows them big), never inline inside the
+  // article text. Inline ![img](url) paragraphs in the stored content
+  // are collected here and merged with any admin gallery uploads.
+  const selectedArticleExtraImages = selectedArticle
+    ? Array.from(new Set([
+        ...((selectedArticle.content || '')
+          .split('\n\n')
+          .map(p => p.trim().match(/^!\[img\]\((.+)\)$/)?.[1])
+          .filter(Boolean) as string[]),
+        ...((selectedArticle.gallery || []) as string[]),
+      ])).filter(url => url && url !== selectedArticle.imageUrl && url !== selectedArticle.featuredImage)
+    : [];
+
   const [searchTerm, setSearchTerm] = useState('');
   const [activeCategory, setActiveCategory] = useState<string>('All');
 
@@ -602,35 +616,13 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
     return (
       <div className="space-y-5">
         {paragraphs.map((p, idx) => {
-          // Inline image paragraph: a paragraph that is only
-          // ![img](url) renders as a FULL-WIDTH photo, BBC style
-          // (Batch 231, owner: "content full page erkm" with the BBC
-          // screenshots): the photo spans the whole article width
-          // with a "BANGTAN GALLERY" credit tag on it, like BBC's
-          // "GETTY IMAGES" chip. Replaces Batch 223's float-right
-          // treatment (the owner saw the small right-floated photos
-          // leaving empty space beside them). No caption line: the
-          // photos carry no caption text in the data, and captions
-          // are never invented.
+          // Inline image paragraph: ![img](url) is NOT rendered inside
+          // the content anymore (Batch 238, owner confirmed: extra pics
+          // go in the gallery below the article, click to show big).
+          // They are collected into selectedArticleExtraImages above.
           const imgMatch = p.trim().match(/^!\[img\]\((.+)\)$/);
           if (imgMatch) {
-            return (
-              <figure key={idx} className="my-5">
-                <div className="relative rounded-2xl overflow-hidden border border-white/10">
-                  <img
-                    src={imgMatch[1]}
-                    alt="BTS — Bangtan Gallery"
-                    className="w-full object-cover"
-                    loading="lazy"
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                  />
-                  <span className="absolute bottom-2 left-2 bg-black/70 text-white text-[10px] font-mono px-2 py-0.5 rounded">
-                    BANGTAN GALLERY
-                  </span>
-                </div>
-              </figure>
-            );
+            return <React.Fragment key={idx}>{adSlots(idx)}</React.Fragment>;
           }
           // Batch 218: a paragraph that is exactly **text** is a section
           // heading — render as a bold white subheading, asterisks
@@ -999,10 +991,10 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
                 {renderContentWithAds(selectedArticle.content || selectedArticle.summary)}
               </div>
 
-              {/* Dynamic Image Gallery from admin uploads (Supports 2-10 Images) */}
-              {selectedArticle.gallery && selectedArticle.gallery.length > 0 && (
-                <ArticleGallery images={selectedArticle.gallery} />
-              )}
+              {/* Extra photos gallery below the content (Batch 238):
+                  inline content photos + admin gallery uploads, click
+                  a thumbnail / the photo to show it big. */}
+              <ArticleGallery key={selectedArticle.id} images={selectedArticleExtraImages} />
 
               {/* Dedicated Article Clickable Links & Resources */}
               {selectedArticle.links && selectedArticle.links.length > 0 && (
