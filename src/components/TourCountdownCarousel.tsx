@@ -12,6 +12,7 @@ interface ConcertSchedule {
   region: 'EUROPE' | 'NORTH AMERICA' | 'ASIA & AUSTRALIA';
   dateStr: string;
   targetDate: string; // ISO or parseable format for countdown
+  showDates?: string[]; // Batch 237: extra nights of the same stop (ISO) — the timer counts to the NEXT night, not the first one
   city: string;
   country: string;
   venue: string;
@@ -149,6 +150,7 @@ const CONCERT_DATES: ConcertSchedule[] = [
     region: 'ASIA & AUSTRALIA',
     dateStr: 'Dec 3, 5 & 6, 2026',
     targetDate: '2026-12-03T19:00:00',
+    showDates: ['2026-12-05T19:00:00', '2026-12-06T19:00:00'],
     city: 'Bangkok',
     country: 'Thailand',
     venue: 'Rajamangala National Stadium',
@@ -159,6 +161,7 @@ const CONCERT_DATES: ConcertSchedule[] = [
     region: 'ASIA & AUSTRALIA',
     dateStr: 'Dec 12 & 13, 2026',
     targetDate: '2026-12-12T19:00:00',
+    showDates: ['2026-12-13T19:00:00'],
     city: 'Kuala Lumpur',
     country: 'Malaysia',
     venue: 'Bukit Jalil National Stadium',
@@ -169,6 +172,7 @@ const CONCERT_DATES: ConcertSchedule[] = [
     region: 'ASIA & AUSTRALIA',
     dateStr: 'Dec 17, 19, 20 & 22, 2026',
     targetDate: '2026-12-17T19:00:00',
+    showDates: ['2026-12-19T19:00:00', '2026-12-20T19:00:00', '2026-12-22T19:00:00'],
     city: 'Singapore',
     country: 'Singapore',
     venue: 'National Stadium',
@@ -179,6 +183,7 @@ const CONCERT_DATES: ConcertSchedule[] = [
     region: 'ASIA & AUSTRALIA',
     dateStr: 'Dec 26 & 27, 2026',
     targetDate: '2026-12-26T19:00:00',
+    showDates: ['2026-12-27T19:00:00'],
     city: 'Jakarta',
     country: 'Indonesia',
     venue: 'GBK Stadium',
@@ -189,6 +194,7 @@ const CONCERT_DATES: ConcertSchedule[] = [
     region: 'ASIA & AUSTRALIA',
     dateStr: 'Feb 12 & 13, 2027',
     targetDate: '2027-02-12T19:00:00',
+    showDates: ['2027-02-13T19:00:00'],
     city: 'Melbourne',
     country: 'Australia',
     venue: 'Marvel Stadium',
@@ -199,6 +205,7 @@ const CONCERT_DATES: ConcertSchedule[] = [
     region: 'ASIA & AUSTRALIA',
     dateStr: 'Feb 20 & 21, 2027',
     targetDate: '2027-02-20T19:00:00',
+    showDates: ['2027-02-21T19:00:00'],
     city: 'Sydney',
     country: 'Australia',
     venue: 'Accor Stadium',
@@ -209,6 +216,7 @@ const CONCERT_DATES: ConcertSchedule[] = [
     region: 'ASIA & AUSTRALIA',
     dateStr: 'March 4, 6 & 7, 2027',
     targetDate: '2027-03-04T19:00:00',
+    showDates: ['2027-03-06T19:00:00', '2027-03-07T19:00:00'],
     city: 'Hong Kong',
     country: 'Hong Kong',
     venue: 'Kai Tak Sports Park',
@@ -219,6 +227,7 @@ const CONCERT_DATES: ConcertSchedule[] = [
     region: 'ASIA & AUSTRALIA',
     dateStr: 'March 13 & 14, 2027',
     targetDate: '2027-03-13T19:00:00',
+    showDates: ['2027-03-14T19:00:00'],
     city: 'Manila',
     country: 'Philippines',
     venue: 'Philippine Arena',
@@ -261,14 +270,28 @@ export default function TourCountdownCarousel({ config }: TourCountdownCarouselP
     return [...adminEvents, ...CONCERT_DATES.filter(d => !adminIds.has(d.id))];
   })();
 
-  // Filter list by selected region, earliest date first — so the
+  // Batch 237 — a multi-night stop counts to its NEXT night, not its
+  // first night: Bangkok's first show (Dec 3) has passed, but Dec 5 & 6
+  // are still ahead, so the timer must target Dec 5 — not roll on to
+  // Kuala Lumpur. Returns the earliest future show date of the stop,
+  // or its last date when every night has passed.
+  const nextShowDate = (item: { targetDate: string; showDates?: string[] }): number => {
+    const dates = [item.targetDate, ...(item.showDates ?? [])]
+      .map((d) => new Date(d).getTime())
+      .filter((t) => !Number.isNaN(t));
+    if (dates.length === 0) return 0;
+    const upcoming = dates.filter((t) => t > Date.now());
+    return upcoming.length > 0 ? Math.min(...upcoming) : Math.max(...dates);
+  };
+
+  // Filter list by selected region, earliest NEXT show first — so the
   // upcoming stops always lead (owner request).
   const filteredSchedules = activeEvents
     .filter(item =>
       selectedRegion === 'ALL' ? true : item.region === selectedRegion
     )
     .slice()
-    .sort((a, b) => new Date(a.targetDate).getTime() - new Date(b.targetDate).getTime());
+    .sort((a, b) => nextShowDate(a) - nextShowDate(b));
 
   // Batch 232 — TIMER, not a carousel: the timer always targets the
   // NEXT upcoming stop for the selected region (first future date,
@@ -276,7 +299,7 @@ export default function TourCountdownCarousel({ config }: TourCountdownCarouselP
   // autoplay — the owner asked for this section to look different
   // from the old carousel ("ei erkm thakbena ar") and to BE a timer.
   const activeConcert =
-    filteredSchedules.find(item => new Date(item.targetDate).getTime() > Date.now()) ||
+    filteredSchedules.find(item => nextShowDate(item) > Date.now()) ||
     filteredSchedules[0] ||
     null;
 
@@ -286,7 +309,7 @@ export default function TourCountdownCarousel({ config }: TourCountdownCarouselP
 
     const tick = () => {
       const now = Date.now();
-      const target = new Date(activeConcert.targetDate).getTime();
+      const target = nextShowDate(activeConcert);
       const diff = target - now;
 
       if (diff <= 0) {

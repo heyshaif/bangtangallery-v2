@@ -16,6 +16,7 @@ import { getSavedCountry, saveCountry, pinCountry } from '../utils/armyMap';
 import { ensureProfile, profileName, profileHandle } from '../utils/profile';
 import { isLoggedIn, openAuthModal } from '../utils/userAuth';
 import StreamingGoals from './StreamingGoals';
+import AdsterraAd from './AdsterraAd';
 
 // Batch 211 — Music is now a year-by-year album browser powered by
 // Spotify embeds (owner 2026-11-30, AdSense goal): every BTS Korean
@@ -1048,13 +1049,24 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
 
         {/* ARMY Streaming Goals (Batch 93) — AFTER the album list
             (owner's placement): one box, five rows visible, the
-            rest scroll down inside it */}
-        <div className="pb-28">
-          <StreamingGoals
-            goals={passedConfig?.streamingGoals}
-            trackMeta={trackMetaForGoals}
-            onPlay={jumpToAlbumForTrack}
-          />
+            rest scroll down inside it.
+            Batch 236: the tall Type 6 skyscraper sits on the RIGHT
+            of this section — moved here from the end of news
+            articles (owner: 2 ads at the article end, move the
+            tall one beside Streaming Goals). On mobile it stacks
+            below the goals box. */}
+        <div className="pb-28 flex flex-col lg:flex-row gap-4 items-start">
+          <div className="flex-1 min-w-0 w-full">
+            <StreamingGoals
+              goals={passedConfig?.streamingGoals}
+              trackMeta={trackMetaForGoals}
+              onPlay={jumpToAlbumForTrack}
+            />
+          </div>
+          <div className="space-y-1.5 shrink-0 mx-auto lg:mx-0">
+            <p className="text-center text-[9px] font-mono tracking-[0.25em] text-zinc-500">ADVERTISEMENT</p>
+            <AdsterraAd type={6} />
+          </div>
         </div>
 
         {/* SUBMISSION MODAL DRAWER OVERLAY */}

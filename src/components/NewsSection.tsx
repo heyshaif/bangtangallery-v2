@@ -1048,19 +1048,12 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
                 </div>
               )}
 
-              {/* Rail Type 6 ad, moved into the flow (Batch 231):
-                  the article rail is gone, the unit stays on the
-                  article page. */}
-              <div className="my-4 space-y-1.5">
-                <p className="text-center text-[9px] font-mono tracking-[0.25em] text-zinc-500">ADVERTISEMENT</p>
-                <div className="w-full flex justify-center">
-                  <AdsterraAd type={6} />
-                </div>
-              </div>
-
               {/* Bottom In-Article Ad Slot (Before Comments) — Batch 222:
                   restored; Batch 221 removed it by mistake. Only the
-                  Type 7 cover banner was meant to move to Downloads. */}
+                  Type 7 cover banner was meant to move to Downloads.
+                  Batch 236: the rail Type 6 that sat here is GONE —
+                  it moved to Music, beside ARMY Streaming Goals
+                  (owner: 2 ads at the article end, move the tall one). */}
               <div className="my-4 flex justify-center">
                 <AdsterraAd type={8} />
               </div>
@@ -1073,9 +1066,10 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
 
           {/* Batch 231 — the article rail (Trending + Popular Tags)
               is removed with the full-page change; identical copies
-              stay on the portal. The rail's Type 6 ad is NOT deleted:
-              it moved into the article flow, before the Type 8
-              pre-comments ad (see below). */}
+              stay on the portal. Batch 236: the rail's Type 6 ad
+              moved out of the article flow to Music, beside ARMY
+              Streaming Goals — only the Type 8 pre-comments ad
+              remains at the article end. */}
         </div>
       )}
     </div>

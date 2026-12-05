@@ -52,6 +52,10 @@ export default function InstagramCarousel({
   const handle = MEMBER_INSTAGRAM_HANDLE[memberId];
   const [posts, setPosts] = useState<MemberInstagramPost[] | null>(null);
   const [active, setActive] = useState<Set<number>>(new Set([0, 1, 2]));
+  // Batch 237 — slots whose Instagram embed never turned into an
+  // iframe (embed.js blocked, or the post rejected the embed).
+  // Those render a link card instead of an empty white box.
+  const [embedFailed, setEmbedFailed] = useState<Set<number>>(new Set());
   const [progress, setProgress] = useState(0);
   const stripRef = useRef<HTMLDivElement>(null);
   const slotRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -59,6 +63,8 @@ export default function InstagramCarousel({
   // Load this member's posts (own chunk) when the section mounts.
   useEffect(() => {
     let cancelled = false;
+    setActive(new Set([0, 1, 2]));
+    setEmbedFailed(new Set());
     loadMemberInstagramPosts(memberId).then((list) => {
       if (!cancelled) setPosts(list);
     });
@@ -96,11 +102,39 @@ export default function InstagramCarousel({
   useEffect(() => {
     if (active.size === 0) return;
     let cancelled = false;
+    let timer: number | undefined;
     loadEmbedScript().then(() => {
-      if (!cancelled) window.instgrm?.Embeds.process();
+      if (cancelled) return;
+      if (!window.instgrm) {
+        // embed.js never arrived (blocked/failed) — every active
+        // blockquote would stay an empty white box, so fall back
+        // to link cards for all of them at once.
+        setEmbedFailed((prev) => {
+          const next = new Set(prev);
+          active.forEach((i) => next.add(i));
+          return next;
+        });
+        return;
+      }
+      window.instgrm.Embeds.process();
+      // If Instagram never turns a blockquote into an iframe
+      // (embed rejected, throttled), fall back to a link card so
+      // the post is still visible instead of a blank white box.
+      timer = window.setTimeout(() => {
+        if (cancelled) return;
+        setEmbedFailed((prev) => {
+          const next = new Set(prev);
+          active.forEach((i) => {
+            const slot = slotRefs.current[i];
+            if (slot && !slot.querySelector('iframe')) next.add(i);
+          });
+          return next;
+        });
+      }, 8000);
     });
     return () => {
       cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
     };
   }, [active]);
 
@@ -182,7 +216,7 @@ export default function InstagramCarousel({
             }}
             className="w-[300px] sm:w-[340px] shrink-0 snap-start"
           >
-            {active.has(i) ? (
+            {active.has(i) && !embedFailed.has(i) ? (
               <div className="rounded-2xl overflow-hidden border border-white/10 bg-white min-h-[420px]">
                 <blockquote
                   className="instagram-media"
@@ -201,6 +235,14 @@ export default function InstagramCarousel({
                 <p className="text-sm font-bold text-white">@{handle}</p>
                 <p className="text-xs text-gray-400 font-mono">{formatPostDate(post.date)}</p>
                 <p className="text-[11px] text-gray-500">Post {i + 1} of {posts.length}</p>
+                <a
+                  href={post.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 px-3 py-1.5 rounded-full bg-gradient-to-r from-purple-600 to-pink-600 text-white text-[11px] font-bold"
+                >
+                  View post on Instagram ↗
+                </a>
               </div>
             )}
           </div>
