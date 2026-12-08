@@ -10,7 +10,6 @@ import MemberEmojiPicker, { loadBiasEmoji } from './MemberEmojiPicker';
 import CountrySelect from './CountrySelect';
 import { getSavedCountry, saveCountry, pinCountry } from '../utils/armyMap';
 import { ensureProfile, profileName, profileHandle } from '../utils/profile';
-import { isLoggedIn, openAuthModal } from '../utils/userAuth';
 import { getYoutubeEmbedUrl, getYoutubeVideoId } from './youtubeUtils';
 import RecentConcertReplay from './RecentConcertReplay';
 
@@ -287,14 +286,7 @@ export default function YouTubeClone({ config: passedConfig }: { config?: any })
     setFormError('');
     setFormSuccess('');
 
-    // Batch 207 — defence in depth: the button already gates,
-    // but a submit without a login is never accepted.
-    if (!isLoggedIn()) {
-      openAuthModal();
-      setFormError('Please log in to submit a video — one login works everywhere on the site.');
-      return;
-    }
-
+    // Batch 241 — username only, no login/password.
     const submitUsername = profileHandle() || currentUser?.username || registerUsername.trim() || `army_${Math.floor(1000 + Math.random() * 9000)}`;
     const submitDisplayName = profileName() || currentUser?.displayName || registerDisplayName.trim() || 'ARMY Fan';
 
@@ -841,10 +833,7 @@ export default function YouTubeClone({ config: passedConfig }: { config?: any })
               <button
                 onClick={() => {
                   setFormError('');
-                  // Batch 207 — submitting a video is publishing:
-                  // login required, once. A logged-in visitor is
-                  // never asked again (Firebase Auth persists).
-                  if (!isLoggedIn()) { openAuthModal(); return; }
+                  // Batch 241 — username only, no login.
                   setFormSuccess('');
                   setHeroMode('submit');
                   // Scroll to top of YouTube page smoothly

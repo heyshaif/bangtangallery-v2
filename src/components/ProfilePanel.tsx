@@ -13,8 +13,6 @@ import {
   forgetLastProfile
 } from '../utils/profile';
 import { saveCountry, pinCountry } from '../utils/armyMap';
-import { auth } from '../firebase';
-import { signOutUser } from '../utils/userAuth';
 
 // Batch 109: a country chosen in the profile follows the
 // visitor to the ARMY World Map — remembered for every form,
@@ -284,15 +282,8 @@ export default function ProfilePanel({ open, onClose }: { open: boolean; onClose
       setConfirmLogout(true);
       return;
     }
-    // Batch 206 — a signed-in account logs out of Firebase Auth
-    // too. The account itself is the restore mechanism (log in
-    // again on any device), so no local restore stash is kept.
-    if (auth.currentUser) {
-      void signOutUser();
-      onClose();
-      return;
-    }
-    // Batch 126: a deliberate log out stashes the profile so
+    // Batch 241 — no visitor login/password; logging out just
+    // stashes the username profile (Batch 126) so
     // the visitor can restore the SAME profile (and username)
     // on this device later — no password needed.
     clearProfile({ keepRestore: true });

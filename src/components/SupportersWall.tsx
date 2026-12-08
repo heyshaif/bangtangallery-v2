@@ -5,7 +5,6 @@ import { useBackend } from '../context/BackendContext';
 import CountrySelect from './CountrySelect';
 import { getSavedCountry, saveCountry, pinCountry } from '../utils/armyMap';
 import { ensureProfile, profileHandle } from '../utils/profile';
-import { isLoggedIn, openAuthModal } from '../utils/userAuth';
 
 interface Supporter {
   id: string;
@@ -126,14 +125,7 @@ export default function SupportersWall() {
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Batch 207 — joining the wall is publishing: login
-    // required, once. A logged-in visitor is never asked again
-    // (Firebase Auth persists).
-    if (!isLoggedIn()) {
-      openAuthModal();
-      setErrorText('Please log in to join the Supporters Wall — one login works everywhere on the site.');
-      return;
-    }
+    // Batch 241 — username only, no login/password.
     const cleanUsername = profileHandle() || inputUsername.trim().replace('@', '');
     if (!cleanUsername) {
       setErrorText('Please enter your ARMY handle!');

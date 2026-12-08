@@ -71,10 +71,8 @@ import ArmyWorldMap from './components/ArmyWorldMap';
 import ConcertMode from './components/ConcertMode';
 import AnnouncementBar from './components/AnnouncementBar';
 import ArmyBombPlayer from './components/ArmyBombPlayer';
+import LyricsViewer from './components/LyricsViewer'; // Batch 240 — lyrics overlay stays; mini player off
 import ProfilePanel from './components/ProfilePanel';
-import AuthModal from './components/AuthModal';
-import { listenAuthState, AUTH_OPEN_EVENT } from './utils/userAuth';
-import type { User } from 'firebase/auth';
 import { getProfile, PROFILE_EVENT } from './utils/profile';
 
 const getSpotifyEmbedUrl = (input: string): string | null => {
@@ -296,22 +294,8 @@ export function AppContent() {
   // Visitor profile (Batch 94): header button + panel; the tick
   // re-renders the header avatar whenever the profile changes.
   const [profileOpen, setProfileOpen] = useState(false);
-  // Visitor accounts (Batch 206): Firebase Auth state; the linked
-  // profile syncs into this browser on sign-in.
-  const [authUser, setAuthUser] = useState<User | null>(null);
-  const [authOpen, setAuthOpen] = useState(false);
-  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
-  const [authComplete, setAuthComplete] = useState(false);
-  useEffect(() => listenAuthState(setAuthUser), []);
-  // Batch 207 — any publish/game gate can ask for the login
-  // form by dispatching AUTH_OPEN_EVENT; the modal opens in
-  // login mode. A visitor who is already logged in never gets
-  // here (the gates check first), so this never asks twice.
-  useEffect(() => {
-    const open = () => { setAuthMode('login'); setAuthOpen(true); };
-    window.addEventListener(AUTH_OPEN_EVENT, open);
-    return () => window.removeEventListener(AUTH_OPEN_EVENT, open);
-  }, []);
+  // Batch 241 — no visitor login/password (owner order):
+  // username-only profile, admin password untouched.
   const [, setProfileTick] = useState(0);
   useEffect(() => {
     const bump = () => setProfileTick((t) => t + 1);
@@ -1453,13 +1437,9 @@ export function AppContent() {
               const p = getProfile();
               return (
                 <button
-                  onClick={() => {
-                    if (!authUser) { setAuthComplete(false); setAuthMode('login'); setAuthOpen(true); return; }
-                    if (!p || p.id !== authUser.uid) { setAuthComplete(true); setAuthMode('login'); setAuthOpen(true); return; }
-                    setProfileOpen(true);
-                  }}
+                  onClick={() => setProfileOpen(true)}
                   className="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center bg-gradient-to-br from-purple-600 to-pink-600 text-white shadow-md shadow-purple-900/30 hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0"
-                  title={!authUser ? 'Log in / Sign up' : (p && p.id === authUser.uid ? `My Profile — ${p.name}` : 'Finish setting up your account')}
+                  title={p ? `My Profile — ${p.name}` : 'Set your username'}
                 >
                   {p?.photo ? (
                     <img src={p.photo} alt="" className="w-full h-full object-cover" />
@@ -2458,6 +2438,7 @@ export function AppContent() {
               <GamesHub
                 tracks={publishedConfig?.digitalTracks || []}
                 quizEnabled={publishedConfig?.quizEnabled !== false}
+                lyricsEnabled={publishedConfig?.quizLyricsEnabled !== false}
                 config={publishedConfig}
                 targetUsername={targetUsername}
                 onOpenProfile={() => setProfileOpen(true)}
@@ -2666,15 +2647,11 @@ export function AppContent() {
         hidden={mobileMenuOpen || navHidden}
       />
 
-      {/* Batch 212 — the mini player + lyrics overlay are retired:
-          no self-hosted audio is left on the site (AdSense), so
-          there is nothing for the player to play and no lyrics to
-          show. All music plays from Spotify embeds on the Music
-          page. The components stay in the repo for a future
-          restore — see CLEANUP_NOTES.md Batch 212. */}
+      {/* Batch 240 — custom audio OFF (mini player unmounted);
+          lyrics overlay stays so track lyrics still open. */}
+      <LyricsViewer />
       <BirthdayWish />
       <ProfilePanel open={profileOpen} onClose={() => setProfileOpen(false)} />
-      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} initialMode={authMode} startComplete={authComplete} theme={preferences.theme} />
       <ConcertMode open={concertModeOpen} onClose={() => setConcertModeOpen(false)} />
 
       {/* Immediacy blocker Welcome popup prompt */}

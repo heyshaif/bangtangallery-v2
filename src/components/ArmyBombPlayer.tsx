@@ -9,10 +9,9 @@ import { useAudioPlayer } from '../context/AudioPlayerContext';
  * the bomb to its lit purple photo with a silhouette glow +
  * expanding light rings. Tapping again turns the light off. No text
  * label anywhere — just the bomb, per the owner's instruction.
- * Batch 212 — the bomb is a silent light now: its "Body to Body"
- * audio file was self-hosted copyrighted audio, removed for
- * AdSense (the file is backed up for a future restore — see
- * CLEANUP_NOTES.md Batch 212).
+ * Batch 240 — custom audio OFF again (owner, 2026-12-06): the bomb
+ * is a silent light — tapping toggles the lit photo + glow/rings
+ * only, no song.
  * Batch 172 — the bomb sits level with the Ko-fi button (owner,
  * 2026-11-19: "coffee button er same borabor"): both are bottom-24
  * (mobile, above the Batch 189 bottom tab bar) / bottom-8 (desktop),
@@ -25,12 +24,12 @@ import { useAudioPlayer } from '../context/AudioPlayerContext';
  * (transition-all) instead of jumping.
  */
 export default function ArmyBombPlayer() {
-  const { isPlaying, currentTrack, isPlayerOpen } = useAudioPlayer();
+  const { currentTrack, isPlayerOpen } = useAudioPlayer();
   const [bombOn, setBombOn] = useState(false);
   // Idle fade (owner rule, 2026-11-06): while the bomb is OFF it
   // stays fully visible for 5 seconds, then fades to 40% opacity.
   // Any touch brings it back to full and restarts the 5 seconds.
-  // While the bomb is ON (song playing) it NEVER fades.
+  // While the bomb is ON (lit) it NEVER fades.
   const [dimmed, setDimmed] = useState(false);
   const [lastTouch, setLastTouch] = useState(0);
 
@@ -44,24 +43,7 @@ export default function ArmyBombPlayer() {
     return () => clearTimeout(t);
   }, [bombOn, lastTouch]);
 
-  const stopBomb = () => {
-    setBombOn(false);
-  };
-
-  // Batch 212 — silent light toggle (the song file is gone, see above).
-  const toggleBomb = () => {
-    if (bombOn) {
-      stopBomb();
-      return;
-    }
-    setBombOn(true);
-  };
-
-  // A track starting in the main player turns the bomb off.
-  useEffect(() => {
-    if (isPlaying && bombOn) stopBomb();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPlaying]);
+  const toggleBomb = () => setBombOn((v) => !v);
 
   // Preload the lit bomb so toggling feels instant.
   useEffect(() => {

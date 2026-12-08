@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { ACTIVE_USER_EVENT } from '../utils/userAuth';
+// Batch 241 — username-only identity event (was in userAuth,
+// removed with the visitor login system).
+const ACTIVE_USER_EVENT = 'bg-active-user';
 
 // The guest identity used before any registration, and again
 // after a full log out (Batch 208).

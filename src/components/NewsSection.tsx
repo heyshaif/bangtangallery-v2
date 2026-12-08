@@ -631,7 +631,7 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
           if (headingMatch) {
             return (
               <React.Fragment key={idx}>
-                <h3 className="text-white font-bold text-base md:text-lg font-sans pt-2">
+                <h3 className="text-white font-bold text-base md:text-xl font-sans pt-3">
                   {renderBoldSegments(headingMatch[1], `h${idx}`)}
                 </h3>
                 {adSlots(idx)}
@@ -640,7 +640,7 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
           }
           return (
           <React.Fragment key={idx}>
-            <p className="leading-relaxed text-white text-sm md:text-base font-sans">
+            <p className="leading-relaxed md:leading-[1.85] text-white text-sm md:text-[17px] font-sans">
               {renderParagraphWithLinks(p)}
             </p>
             {adSlots(idx)}
@@ -927,11 +927,12 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
           )}
         </>
       ) : (
-        /* Batch 231 — full-page article (owner: "content full page
-            erkm", BBC style): the sticky right rail is gone, the
-            article spans the whole width. */
+        /* Batch 242 — laptop article column (owner 2026-12-08:
+            full-width laptop article looked too big/wide): the
+            article sits in a centred reading column on md+,
+            mobile stays full width. */
         <div className="animate-fade-in">
-          <div className="news-article-view w-full rounded-2xl border border-white/5 bg-gradient-to-b from-[#100824] to-[#04010a] overflow-hidden p-5 md:p-6 space-y-4 font-sans">
+          <div className="news-article-view w-full max-w-[840px] mx-auto rounded-2xl border border-white/5 bg-gradient-to-b from-[#100824] to-[#04010a] overflow-hidden p-5 md:p-10 space-y-4 font-sans">
           {/* Back Button */}
           <button
             onClick={handleBackToGrid}
@@ -961,7 +962,7 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
               </div>
             </div>
 
-            <h1 className="text-2xl md:text-4xl font-extrabold text-white leading-tight uppercase font-serif font-black">
+            <h1 className="text-2xl md:text-[34px] font-extrabold text-white leading-[1.15] uppercase font-serif font-black">
               {selectedArticle.title}
             </h1>
 
@@ -982,7 +983,7 @@ export default function NewsSection({ items, selectedArticleIdOrSlug, onSelectAr
             </div>
 
             {/* Main Content Area */}
-            <div className="space-y-6 text-slate-300 text-sm md:text-base leading-relaxed">
+            <div className="space-y-6 text-slate-300 text-sm md:text-[17px] leading-relaxed md:leading-[1.85]">
               <p className="text-sm md:text-lg text-purple-100 font-serif italic border-b border-white/5 pb-4">
                 {selectedArticle.summary}
               </p>

@@ -14,17 +14,17 @@ import { getYoutubeVideoId, getYoutubeEmbedUrl } from './youtubeUtils';
 import CountrySelect from './CountrySelect';
 import { getSavedCountry, saveCountry, pinCountry } from '../utils/armyMap';
 import { ensureProfile, profileName, profileHandle } from '../utils/profile';
-import { isLoggedIn, openAuthModal } from '../utils/userAuth';
 import StreamingGoals from './StreamingGoals';
+import { useAudioPlayer } from '../context/AudioPlayerContext'; // Batch 240 — lyrics overlay only; custom audio off
 import AdsterraAd from './AdsterraAd';
 
-// Batch 211 — Music is now a year-by-year album browser powered by
-// Spotify embeds (owner 2026-11-30, AdSense goal): every BTS Korean
-// release 2013–2026, year nav, each album card with its verified
-// tracklist + a lazy-loaded Spotify album embed. NO self-hosted
-// audio is played anywhere on this page anymore and NO lyrics are
-// shown (lyrics are copyrighted text) — the GlobalMiniPlayer audio
-// queue is no longer fed from Music at all. The album data is the
+// Batch 211 — Music is a year-by-year album browser powered by
+// Spotify embeds: every BTS Korean release 2013–2026, year nav,
+// each album card with its verified tracklist + a lazy-loaded
+// Spotify album embed. Batch 240 — custom audio OFF again: the
+// ARIRANG track list below the album browser offers Spotify
+// embed listening (one lazy embed at a time) + lyrics; no
+// self-hosted playback. The Spotify browser itself is unchanged. The album data is the
 // SAME discography list the Discography tab / Admin Panel uses
 // (config `discography`, seeded from src/data/discography.ts), so
 // a future album the owner adds in the Admin Panel Discography CMS
@@ -123,6 +123,7 @@ const YEAR_NAV_END = 2026;
 
 export default function MusicSection({ config: passedConfig }: { config?: any }) {
   const { currentUser, registerUser } = useBackend();
+  const audioPlayer = useAudioPlayer(); // Batch 239 — restored playback
 
   // Inline sign-in or name chosen if missing session
   const [registerUsername, setRegisterUsername] = useState('');
@@ -153,6 +154,7 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
     return latest;
   });
   const [expandedAlbumId, setExpandedAlbumId] = useState<string | null>(null);
+  const [spotifyTrackId, setSpotifyTrackId] = useState<string | null>(null); // Batch 240 — one Spotify track embed at a time
   const [expandedTracks, setExpandedTracks] = useState<Record<string, boolean>>({});
 
   // Filters state
@@ -204,6 +206,14 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
     ? passedConfig.discography
     : DISCOGRAPHY_ENTRIES;
   const albums = resolveAlbums(discographyEntries);
+
+  // Batch 240 — ARIRANG tracks from config digitalTracks (the 15
+  // album tracks; no audioUrl anymore — custom audio is OFF).
+  // Listening is via each track's Spotify embed; lyrics stay.
+  const arirangTracks: any[] = (Array.isArray(passedConfig?.digitalTracks) ? passedConfig.digitalTracks : [])
+    .filter((t: any) => t && t.album === 'ARIRANG' && t.spotifyUrl);
+  const spotifyTrack = arirangTracks.find((t: any) => t.id === spotifyTrackId) || null;
+  const spotifyTrackEmbed = spotifyTrack ? getEmbeddedPlayerUrl(spotifyTrack.spotifyUrl) : null;
 
   const yearsWithAlbums = new Set<number>();
   for (const a of albums) {
@@ -485,14 +495,7 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
     setFormError('');
     setFormSuccess('');
 
-    // Batch 207 — defence in depth: the button already gates,
-    // but a submit without a login is never accepted.
-    if (!isLoggedIn()) {
-      openAuthModal();
-      setFormError('Please log in to submit a track — one login works everywhere on the site.');
-      return;
-    }
-
+    // Batch 241 — username only, no login/password.
     if (!formCountry) {
       setFormError('Please select your country — it lights up on the ARMY World Map!');
       return;
@@ -788,10 +791,7 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
             </button>
             <button
               onClick={() => {
-                // Batch 207 — submitting a track is publishing:
-                // login required, once. A logged-in visitor is
-                // never asked again (Firebase Auth persists).
-                if (!isLoggedIn()) { openAuthModal(); return; }
+                // Batch 241 — username only, no login.
                 setShowSubmissionForm(true);
                 setFormError('');
                 setFormSuccess('');
@@ -1044,6 +1044,67 @@ export default function MusicSection({ config: passedConfig }: { config?: any })
                 );
               })}
             </div>
+          </section>
+        )}
+
+        {/* Batch 240 — ARIRANG track list: Spotify embed listening
+            (one lazy embed at a time) + lyrics. Custom audio OFF. */}
+        {arirangTracks.length > 0 && (
+          <section className="rounded-3xl border border-purple-500/20 bg-black/40 p-4 md:p-6 space-y-3" id="arirang-track-list">
+            <div className="flex items-center gap-2">
+              <ListMusic className="w-5 h-5 text-purple-400" />
+              <h2 className="text-base md:text-lg font-extrabold text-white uppercase tracking-wide">ARIRANG — Spotify &amp; Lyrics</h2>
+              <span className="text-[10px] font-mono text-purple-300">{arirangTracks.length} songs</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {arirangTracks.map((t: any, i: number) => {
+                const isSelected = spotifyTrackId === t.id;
+                return (
+                  <div key={t.id || i} className={`flex items-center gap-3 rounded-2xl border px-3 py-2.5 ${isSelected ? 'border-purple-400/60 bg-purple-950/40' : 'border-white/10 bg-white/[0.03]'}`}>
+                    {t.coverUrl ? (
+                      <img src={t.coverUrl} alt="" className="w-10 h-10 rounded-lg object-cover shrink-0" loading="lazy" referrerPolicy="no-referrer" />
+                    ) : (
+                      <span className="w-10 h-10 rounded-lg bg-purple-950/60 flex items-center justify-center shrink-0"><Music className="w-4 h-4 text-purple-300" /></span>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-bold text-white truncate">{t.title}</p>
+                      <p className="text-[11px] text-stone-400 truncate">{t.artist || 'BTS'}{t.duration ? ` · ${t.duration}` : ''}</p>
+                    </div>
+                    <button
+                      onClick={() => setSpotifyTrackId(isSelected ? null : t.id)}
+                      className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-gradient-to-r from-purple-600 to-pink-600 text-white text-xs font-extrabold cursor-pointer hover:opacity-90"
+                      title={`Listen to ${t.title} on Spotify`}
+                    >
+                      <Play className="w-3.5 h-3.5" /> Spotify
+                    </button>
+                    {(t.lyrics || t.lyricsKo || t.lyricsEn) && (
+                      <button
+                        onClick={() => audioPlayer.openLyrics({
+                          id: t.id, title: t.title, artist: t.artist || 'BTS', duration: t.duration || '3:30',
+                          audioUrl: '', lyrics: t.lyrics || '', lyricsKo: t.lyricsKo || '', lyricsEn: t.lyricsEn || '',
+                          spotifyUrl: t.spotifyUrl || '', coverUrl: t.coverUrl || '',
+                        } as any)}
+                        className="shrink-0 px-3 py-1.5 rounded-full border border-purple-500/40 text-purple-200 text-xs font-bold cursor-pointer hover:bg-purple-500/15"
+                        title={`${t.title} lyrics`}
+                      >
+                        Lyrics
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {spotifyTrack && spotifyTrackEmbed && (
+              <iframe
+                key={spotifyTrack.id}
+                src={spotifyTrackEmbed}
+                title={`Spotify — ${spotifyTrack.title}`}
+                className="w-full rounded-2xl border border-white/10"
+                height={152}
+                loading="lazy"
+                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+              />
+            )}
           </section>
         )}
 

@@ -56,7 +56,6 @@ interface AudioPlayerContextType {
 
 const AudioPlayerContext = createContext<AudioPlayerContextType | undefined>(undefined);
 
-
 export function AudioPlayerProvider({ children }: { children: React.ReactNode }) {
   const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
   const [currentAlbum, setCurrentAlbum] = useState<Album | null>(null);
@@ -110,15 +109,9 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
       if (audioRef.current) audioRef.current.volume = 0.75;
     }
 
-    // Batch 212 — no self-hosted audio is left on the site
-    // (AdSense), so the mini player loads no queue at all.
-    // Previously this fetched /api/config/published and queued
-    // digitalTracks + albums, so the uploaded ARIRANG songs kept
-    // playing from the floating player even after Music went
-    // Spotify-only. All music now plays from Spotify embeds on
-    // the Music page.
-    setQueue([]);
-
+    // Batch 240 — custom audio OFF: no queue load from config, no
+    // seed-track fallback. The context now only carries the lyrics
+    // overlay state (openLyrics/lyricsTrack) for the Music page.
     return () => {
       if (audioRef.current) {
         audioRef.current.pause();
@@ -462,10 +455,8 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
     }
   };
 
-  // Batch 212 — retired: no self-hosted audio is left on the
-  // site (AdSense), so there is no first track to start anymore.
-  // Kept as a no-op so existing callers keep compiling; all music
-  // now plays from Spotify embeds on the Music page.
+  // Batch 240 — custom audio OFF: opening Music never loads/plays
+  // a custom track (listening is via Spotify embeds).
   const startPlayingFirstTime = () => {};
 
   return (

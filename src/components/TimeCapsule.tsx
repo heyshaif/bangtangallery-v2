@@ -3,7 +3,6 @@ import { Mail, Lock, Send, Sparkles } from 'lucide-react';
 import CountrySelect from './CountrySelect';
 import { getSavedCountry, saveCountry, pinCountry } from '../utils/armyMap';
 import { ensureProfile, getProfile, profileName } from '../utils/profile';
-import { isLoggedIn, openAuthModal } from '../utils/userAuth';
 
 // Batch 89 — ARMY Time Capsule (Events page section).
 // Visitors seal a letter to BTS and ARMY of the future. Nobody —
@@ -57,15 +56,7 @@ export default function TimeCapsule() {
 
   const seal = async () => {
     if (state === 'sending') return;
-    // Batch 207 — sealing a letter is publishing: login
-    // required, once. A logged-in visitor is never asked again
-    // (Firebase Auth persists).
-    if (!isLoggedIn()) {
-      openAuthModal();
-      setError('Please log in to seal a letter — one login works everywhere on the site.');
-      setState('error');
-      return;
-    }
+    // Batch 241 — username only, no login/password.
     const finalName = profileName() || name.trim();
     if (finalName.length < 1 || message.trim().length < 1) {
       setError('Please write your name and a letter first.');

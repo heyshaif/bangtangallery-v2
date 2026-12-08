@@ -2,11 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import { DISCOGRAPHY_ENTRIES } from '../data/discography';
 import { ALBUM_TRACKLISTS } from '../data/albumTracklists';
 
-// Batch 72 — BTS Music Quiz. Batch 212 — the quiz no longer uses
-// audio clips or lyrics (no self-hosted audio or lyrics are left on
-// the site, for AdSense). Questions are now built from the discography
-// data (albums, years, title tracks, covers) — all from verified
-// Spotify tracklists. No database writes: the player profile, best
+// Batch 72 — BTS Music Quiz. Batch 240 — custom audio OFF: no
+// audio-clip questions; lyrics questions STAY (lyric / next-line /
+// match-line from the site's own lyrics, honouring the Admin
+// lyrics switch), mixed with the Batch 212 discography questions
+// (albums, years, title tracks, covers). No database writes: the player profile, best
 // score and settings live only in this browser's localStorage, so the
 // game costs no Firestore quota and adds no load for visitors who
 // never open it (it ships inside the lazy Music chunk).
@@ -32,8 +32,16 @@ interface Profile {
   photo: string; // data URI, '' when an emoji avatar is used
 }
 
+interface QuizTrack {
+  id: string;
+  title: string;
+  lyrics?: string;
+  lyricsKo?: string;
+  lyricsEn?: string;
+}
+
 interface Question {
-  kind: 'album' | 'year' | 'titleTrack' | 'cover';
+  kind: 'album' | 'year' | 'titleTrack' | 'cover' | 'lyric' | 'nextline' | 'matchline';
   headline: string;
   prompt?: string;
   coverUrl?: string;
@@ -51,8 +59,33 @@ const shuffle = <T,>(arr: T[]): T[] => {
   return a;
 };
 
+const cleanLine = (raw: string) =>
+  raw.replace(/^\[\d{1,2}:\d{2}(\.\d+)?\]/, '').trim();
+
+const lyricLinesOf = (t: QuizTrack): string[] => {
+  const out: string[] = [];
+  for (const tx of [t.lyrics, t.lyricsKo, t.lyricsEn]) {
+    if (!tx) continue;
+    for (const raw of tx.split('\n')) {
+      const line = cleanLine(raw);
+      if (line.length >= 8) out.push(line);
+    }
+  }
+  return [...new Set(out)];
+};
+
+const lyricPairsOf = (t: QuizTrack): [string, string][] => {
+  const pairs: [string, string][] = [];
+  for (const tx of [t.lyrics, t.lyricsKo, t.lyricsEn]) {
+    if (!tx) continue;
+    const lines = tx.split('\n').map(cleanLine).filter((l) => l.length >= 8);
+    for (let i = 0; i + 1 < lines.length; i++) pairs.push([lines[i], lines[i + 1]]);
+  }
+  return pairs;
+};
+
 // Batch 212 — question pools built from the discography data
-// (verified Spotify tracklists): no audio clips, no lyrics.
+// (verified Spotify tracklists).
 interface AlbumPoolEntry {
   id: string;
   title: string;
@@ -75,8 +108,12 @@ const SONG_POOL: { song: string; album: AlbumPoolEntry }[] = ALBUM_POOL.flatMap(
 const YEAR_POOL: string[] = [...new Set(ALBUM_POOL.map((a) => a.year))];
 
 export default function MusicQuiz({
+  tracks,
+  lyricsEnabled,
   onClose
 }: {
+  tracks: QuizTrack[];
+  lyricsEnabled: boolean;
   onClose: () => void;
 }) {
 
@@ -151,16 +188,15 @@ export default function MusicQuiz({
   // ---------- question generation ----------
 
   // ---------- question generation (Batch 212) ----------
-  // No audio clips, no lyrics — everything comes from the
-  // discography: which album a song is from, which year an album
-  // came out, an album's title track, and album covers.
+  // Discography questions: which album a song is from, which year
+  // an album came out, an album's title track, and album covers.
 
   const pickOthers = (pool: string[], correct: string, n: number): string[] => {
     const others = shuffle(pool.filter((x) => x !== correct));
     return [...new Set(others)].slice(0, n);
   };
 
-  const buildQuestions = (): Question[] => {
+  const buildDiscographyQuestions = (): Question[] => {
     const qs: Question[] = [];
     const pattern = shuffle([
       'album', 'year', 'titleTrack', 'cover',
@@ -233,6 +269,90 @@ export default function MusicQuiz({
       }
     }
     return qs;
+  };
+
+  const titleOptions = (target: QuizTrack): { options: string[]; correctIndex: number } => {
+    const others = shuffle(tracks.filter((t) => t.title !== target.title).map((t) => t.title));
+    const opts = shuffle([target.title, ...[...new Set(others)].slice(0, 3)]);
+    return { options: opts, correctIndex: opts.indexOf(target.title) };
+  };
+
+  // Batch 240 — lyrics questions only (custom audio clips OFF).
+  const buildLyricsQuestions = (): Question[] => {
+    const qs: Question[] = [];
+    const lyricPool = shuffle(tracks.filter((t) => lyricLinesOf(t).length >= 4));
+    const pattern = ['lyric', 'nextline', 'matchline', 'lyric', 'nextline', 'matchline', 'lyric', 'nextline', 'matchline', 'lyric'];
+    let li = 0;
+    for (const kind of pattern) {
+      if (qs.length >= ROUNDS) break;
+      {
+        if (lyricPool.length === 0) continue;
+        const t = lyricPool[li++ % lyricPool.length];
+        if (kind === 'lyric') {
+          const lines = lyricLinesOf(t);
+          const line = lines[Math.floor(Math.random() * lines.length)];
+          const { options, correctIndex } = titleOptions(t);
+          if (options.length < 2) continue;
+          qs.push({
+            kind: 'lyric',
+            headline: '📜 Which song is this lyric from?',
+            prompt: line,
+            options,
+            correctIndex,
+            trackTitle: t.title
+          });
+        } else if (kind === 'nextline') {
+          const pairs = lyricPairsOf(t);
+          if (pairs.length === 0) continue;
+          const [first, next] = pairs[Math.floor(Math.random() * pairs.length)];
+          const distractors = shuffle(
+            lyricPool.filter((x) => x.id !== t.id).flatMap((x) => lyricLinesOf(x))
+          ).filter((l) => l !== next).slice(0, 3);
+          if (distractors.length < 3) continue;
+          const options = shuffle([next, ...distractors]);
+          qs.push({
+            kind: 'nextline',
+            headline: '➡️ What line comes next?',
+            prompt: first,
+            options,
+            correctIndex: options.indexOf(next),
+            trackTitle: t.title
+          });
+        } else {
+          // matchline: given the song title, pick a line that belongs to it
+          const lines = lyricLinesOf(t);
+          const mine = lines[Math.floor(Math.random() * lines.length)];
+          const distractors = shuffle(
+            lyricPool.filter((x) => x.id !== t.id).flatMap((x) => lyricLinesOf(x))
+          ).filter((l) => l !== mine).slice(0, 3);
+          if (distractors.length < 3) continue;
+          const options = shuffle([mine, ...distractors]);
+          qs.push({
+            kind: 'matchline',
+            headline: `🎵 Which of these lines is from “${t.title}”?`,
+            options,
+            correctIndex: options.indexOf(mine),
+            trackTitle: t.title
+          });
+        }
+      }
+    }
+    return qs;
+  };
+
+  // Batch 240 — mix lyrics questions with the discography
+  // questions, alternating, up to ROUNDS.
+  const buildQuestions = (): Question[] => {
+    const restored = lyricsEnabled ? buildLyricsQuestions() : [];
+    const disco = buildDiscographyQuestions();
+    if (restored.length === 0) return disco;
+    const mixed: Question[] = [];
+    let ri = 0; let di = 0;
+    while (mixed.length < ROUNDS && (ri < restored.length || di < disco.length)) {
+      if (ri < restored.length) mixed.push(restored[ri++]);
+      if (mixed.length < ROUNDS && di < disco.length) mixed.push(disco[di++]);
+    }
+    return mixed;
   };
 
   // ---------- game flow ----------

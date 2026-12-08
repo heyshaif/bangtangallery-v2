@@ -25,7 +25,6 @@ import MusicQuiz from './MusicQuiz';
 import { MemoryMatch, GuessSong, EmojiQuiz, BombTap, BtsTrivia } from './ArcadeGames';
 import CountrySelect from './CountrySelect';
 import { getProfile, createProfile, clearProfile, getLastProfile, restoreLastProfile, forgetLastProfile, PROFILE_EVENT } from '../utils/profile';
-import { isLoggedIn, openAuthModal, ensureQuizIdentity } from '../utils/userAuth';
 import { saveCountry, pinCountry, getSavedCountry } from '../utils/armyMap';
 
 const BTSGlobalQuest = React.lazy(() => import('./BTSGlobalQuest'));
@@ -103,6 +102,7 @@ const GAMES: {
 export default function GamesHub({
   tracks,
   quizEnabled,
+  lyricsEnabled,
   config,
   targetUsername,
   onOpenProfile,
@@ -111,6 +111,7 @@ export default function GamesHub({
 }: {
   tracks: any[];
   quizEnabled: boolean;
+  lyricsEnabled: boolean;
   config: any;
   targetUsername: any;
   onOpenProfile: () => void;
@@ -155,39 +156,15 @@ export default function GamesHub({
   const avatarEmoji = prof?.emoji || quizEmoji || '💜';
   const myCountry = prof?.country || getSavedCountry();
 
-  // Batch 207 — games need a login, once. A logged-in visitor
-  // plays straight away (the account profile is the identity —
-  // the quiz card syncs from it, so the old username popup never
-  // appears). A visitor who is NOT logged in gets the login form
-  // instead of the popup, and the login persists everywhere.
-  useEffect(() => {
-    if (!identityName()) {
-      if (isLoggedIn()) {
-        ensureQuizIdentity();
-      } else {
-        openAuthModal();
-      }
-    }
-  }, []);
-
+  // Batch 241 — no visitor login/password (owner order): games
+  // need only a username. No identity yet -> the username gate
+  // popup asks for a name, then the game opens.
   const enter = (v: View) => {
     if (v === 'quiz' && !quizEnabled) return;
     if (!identityName()) {
-      if (isLoggedIn()) {
-        // Profile still syncing after a fresh login — the
-        // profile-event bump opens the game when it lands.
-        ensureQuizIdentity();
-        if (!identityName()) {
-          pendingRef.current = v;
-          setPendingView(v);
-          return;
-        }
-        setView(v);
-        return;
-      }
       pendingRef.current = v;
       setPendingView(v);
-      openAuthModal();
+      setGateOpen(true);
       return;
     }
     setView(v);
@@ -291,7 +268,7 @@ export default function GamesHub({
           </div>
 
           {view === 'quiz' && (
-            <MusicQuiz onClose={onCloseQuiz} />
+            <MusicQuiz tracks={tracks} lyricsEnabled={lyricsEnabled} onClose={onCloseQuiz} />
           )}
           {view === 'memory' && (
             <div className="p-4 sm:p-6 rounded-3xl bg-white/[0.02] border border-white/10">

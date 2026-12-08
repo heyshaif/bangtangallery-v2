@@ -17,7 +17,7 @@ import { getYoutubeEmbedUrl, getYoutubeVideoId } from './youtubeUtils';
 import { getStreamEmbedHTML, getEmbedTypeLabel, getStreamSourceUrl } from '../utils/streamEmbed';
 import VisualWebsiteEditor from './VisualWebsiteEditor';
 import WeverseFeedQuickAdd from './WeverseFeedQuickAdd';
-import { AdminAudioUploadManager, AdminConcertVideoManager } from './AdminMediaUploaders';
+import { AdminConcertVideoManager } from './AdminMediaUploaders'; // Batch 240 — audio upload manager removed (custom audio off)
 import { auth } from '../firebase';
 import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
 
@@ -2312,18 +2312,16 @@ export default function AdminPanel({ onClose, publicThemeConfig, onThemeConfigCh
     }
   };
 
-  // Music Quiz switch (Batch 72): same instant save+publish pattern as
-  // the Vote Proof switch, so the public Music page sees the change at
-  // once. quizEnabled hides the Quiz button entirely. (Batch 212: the
-  // audio/lyrics question switches are gone — the quiz now asks about
-  // albums, years, title tracks and covers.)
+  // Music Quiz switches (Batch 72; Batch 240 — audio-clip switch
+  // removed, custom audio off; lyrics switch stays): same instant
+  // save+publish pattern as the Vote Proof switch. quizEnabled
+  // hides the Quiz button entirely; quizLyricsEnabled chooses
+  // whether lyrics questions are mixed in.
   const QUIZ_FLAG_LABELS: Record<string, string> = {
     quizEnabled: 'Music Quiz',
+    quizLyricsEnabled: 'Quiz lyrics questions'
   };
-  // Batch 212 — the audio/lyrics question switches are gone (no
-  // self-hosted audio or lyrics on the site, for AdSense); only the
-  // master Quiz ON/OFF switch remains.
-  const toggleQuizFlag = async (field: 'quizEnabled') => {
+  const toggleQuizFlag = async (field: 'quizEnabled' | 'quizLyricsEnabled') => {
     if (!draftConfig) return;
     const previous = draftConfig;
     const next = { ...draftConfig, [field]: (draftConfig as any)[field] === false ? true : false };
@@ -8173,7 +8171,7 @@ export default function AdminPanel({ onClose, publicThemeConfig, onThemeConfigCh
                     <div>
                       <h4 className="text-sm font-bold text-white uppercase font-mono tracking-wider">🎮 Music Quiz</h4>
                       <p className="text-[11px] text-slate-400 mt-1">
-                        The quiz builds its questions automatically from the discography — albums, years, title tracks and covers. Nothing to type.
+                        The quiz builds its questions automatically from your published tracks, their lyrics and the discography — nothing to type.
                         Switches save &amp; publish instantly. Player names, pictures and scores stay in each visitor's own browser.
                       </p>
                     </div>
@@ -8184,7 +8182,16 @@ export default function AdminPanel({ onClose, publicThemeConfig, onThemeConfigCh
                       >
                         {draftConfig?.quizEnabled === false ? '⚫ Quiz OFF — hidden on Music page' : '🟢 Quiz ON — button shows on Music page'}
                       </button>
+                      <button
+                        onClick={() => toggleQuizFlag('quizLyricsEnabled')}
+                        className={`px-4 py-2 text-xs font-bold font-mono rounded-xl border transition-all cursor-pointer ${draftConfig?.quizLyricsEnabled === false ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-emerald-950/45 border-emerald-500/35 text-emerald-400'}`}
+                      >
+                        {draftConfig?.quizLyricsEnabled === false ? '⚫ Lyrics Questions OFF' : '🟢 Lyrics Questions ON'}
+                      </button>
                     </div>
+                    {draftConfig?.quizLyricsEnabled === false && (
+                      <p className="text-[11px] text-amber-400">⚠️ Lyrics questions are OFF — only discography questions will be asked.</p>
+                    )}
                     <div className="pt-3 border-t border-purple-500/10 space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">🏆 Leaderboard scores (moderation)</span>
@@ -8412,12 +8419,45 @@ export default function AdminPanel({ onClose, publicThemeConfig, onThemeConfigCh
                           </select>
                         </div>
 
-                        {/* Batch 212 — lyrics boxes + the audio uploader
-                            were removed here: no self-hosted audio or
-                            lyrics on the site (AdSense). Tracks are
-                            Spotify embeds only. */}
+                        {/* Lyrics content box */}
+                        <div className="space-y-1.5">
+                          <label className="text-xs text-purple-300 font-mono font-bold block uppercase font-mono">Singalong Lyrics / Transcripts</label>
+                          <textarea 
+                            value={cmsEditing.data.lyrics || ''}
+                            onChange={(e) => setCmsEditing({ ...cmsEditing, data: { ...cmsEditing.data, lyrics: e.target.value }})}
+                            rows={4}
+                            className="w-full p-2.5 bg-[#090515] border border-purple-500/15 rounded-lg text-xs font-mono text-stone-200"
+                            placeholder="Optional track lyrics text block..."
+                          />
+                        </div>
+
+                        {/* Lyrics (Korean) box */}
+                        <div className="space-y-1.5">
+                          <label className="text-xs text-purple-300 font-mono font-bold block uppercase font-mono">Lyrics — Korean (Hangul)</label>
+                          <textarea
+                            value={cmsEditing.data.lyricsKo || ''}
+                            onChange={(e) => setCmsEditing({ ...cmsEditing, data: { ...cmsEditing.data, lyricsKo: e.target.value }})}
+                            rows={4}
+                            className="w-full p-2.5 bg-[#090515] border border-purple-500/15 rounded-lg text-xs font-mono text-stone-200"
+                            placeholder="Optional Korean lyrics — shown by the viewer language toggle..."
+                          />
+                        </div>
+
+                        {/* Lyrics (English translation) box */}
+                        <div className="space-y-1.5">
+                          <label className="text-xs text-purple-300 font-mono font-bold block uppercase font-mono">Lyrics — English Translation</label>
+                          <textarea
+                            value={cmsEditing.data.lyricsEn || ''}
+                            onChange={(e) => setCmsEditing({ ...cmsEditing, data: { ...cmsEditing.data, lyricsEn: e.target.value }})}
+                            rows={4}
+                            className="w-full p-2.5 bg-[#090515] border border-purple-500/15 rounded-lg text-xs font-mono text-stone-200"
+                            placeholder="Optional English translation — shown by the viewer language toggle..."
+                          />
+                        </div>
                       </div>
+
                     </div>
+
 
                     <div className="flex items-center justify-end gap-3 pt-3 border-t border-purple-500/10">
                       <button 
@@ -8585,8 +8625,8 @@ export default function AdminPanel({ onClose, publicThemeConfig, onThemeConfigCh
                                     </div>
                                   </div>
 
-                                  {/* Batch 212 — direct-audio input + upload removed:
-                                      no self-hosted audio on the site (AdSense). */}
+                                  {/* Batch 240 — direct-audio input + Upload Sound
+                                      removed: custom audio OFF, Spotify embed only. */}
 
                                   {/* Song Cover Section & Release Date & Artist Mapping */}
                                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 border-t border-b border-purple-500/5 py-2.5 my-1 bg-black/25 p-2 rounded-lg">
@@ -9618,6 +9658,9 @@ export default function AdminPanel({ onClose, publicThemeConfig, onThemeConfigCh
                                 album: 'Digital Single',
                                 coverUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/73/BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg/1280px-BTS_during_a_White_House_press_conference_May_31%2C_2022_%28cropped%29.jpg',
                                 duration: '3:30',
+                                lyrics: '',
+                                lyricsKo: '',
+                                lyricsEn: '',
                                 spotifyUrl: '',
                                 youtubeUrl: '',
                                 externalUrl: '',
